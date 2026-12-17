@@ -1,11 +1,11 @@
 /* 1 選陀螺 → 2 戰鬥 → 3 結算 */
 .phase-steps{display:flex;gap:6px;margin:-4px 0 12px;counter-reset:step}
-.phase-steps span{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:8px 6px;border-radius:12px;border:1px solid #ffffff14;background:#ffffff07;color:#7d8ba5;font-size:12px;font-weight:900;letter-spacing:.06em;white-space:nowrap;transition:.25s}
-.phase-steps span i{display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#ffffff12;font-style:normal;font-size:11px}
-.phase-steps span.done{color:#b9c6dd}
-.phase-steps span.done i{background:#79f0bd33;color:#aef7d6}
-.phase-steps span.on{color:#fff;border-color:#68e1ff66;background:linear-gradient(135deg,#2b9fd6cc,#6b54e8cc);box-shadow:0 6px 18px #3f8cff33}
-.phase-steps span.on i{background:#ffffff33}
+.phase-steps>span{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:8px 6px;border-radius:12px;border:1px solid #ffffff14;background:#ffffff07;color:#7d8ba5;font-size:12px;font-weight:900;letter-spacing:.06em;white-space:nowrap;transition:.25s}
+.phase-steps>span i{display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#ffffff12;font-style:normal;font-size:11px}
+.phase-steps>span.done{color:#b9c6dd}
+.phase-steps>span.done i{background:#79f0bd33;color:#aef7d6}
+.phase-steps>span.on{color:#fff;border-color:#68e1ff66;background:linear-gradient(135deg,#2b9fd6cc,#6b54e8cc);box-shadow:0 6px 18px #3f8cff33}
+.phase-steps>span.on i{background:#ffffff33}
 
 /* stage 1: pick */
 body.phase-select .arena-shell,body.phase-select #log,body.phase-select .legend,body.phase-select .note,body.phase-select .hud .bar,body.phase-select #pause{display:none!important}

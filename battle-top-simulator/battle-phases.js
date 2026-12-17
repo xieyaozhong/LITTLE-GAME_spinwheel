@@ -34,7 +34,7 @@
       <div class="result-actions"><button type="button" class="result-again">再戰一場</button><button type="button" class="result-change">換陀螺</button><button type="button" class="result-match" hidden>找真人</button></div>
     </div>`;
   document.body.appendChild(screen);
-  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=1'; document.head.appendChild(style);
+  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=2'; document.head.appendChild(style);
 
   /* ---------- switching ---------- */
   function setPhase(p) {

@@ -1,0 +1,20 @@
+/* manual update button (sits at the end of the 1-2-3 stage bar) */
+.update-btn{position:relative;flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 11px;border-radius:12px;border:1px solid #ffffff1f;background:#ffffff0a;color:#b9c6dd;font-size:12px;font-weight:900;letter-spacing:.04em;white-space:nowrap;cursor:pointer;transition:.2s}
+.update-btn:hover{color:#fff;border-color:#68e1ff66;background:#68e1ff14}
+.update-btn:disabled{cursor:default;opacity:.85}
+.update-btn .ub-ico{display:inline-block;font-size:15px;line-height:1}
+.update-btn.busy .ub-ico{animation:ubSpin .8s linear infinite}
+@keyframes ubSpin{to{transform:rotate(360deg)}}
+.update-btn .ub-dot{display:none;position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff5d83;box-shadow:0 0 0 2px #0a1020,0 0 10px #ff5d83}
+.update-btn.has-update{color:#fff;border-color:#ff8aa466;background:linear-gradient(135deg,#ff5d8333,#ffb84d22)}
+.update-btn.has-update .ub-dot{display:block;animation:ubPulse 1.6s ease-in-out infinite}
+@keyframes ubPulse{50%{transform:scale(1.35)}}
+header>.update-btn{margin-left:8px}
+@media(max-width:420px){.update-btn{padding:8px 8px}.update-btn .ub-txt{font-size:11px}}
+.update-toast{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:90;max-width:min(92vw,440px);padding:10px 16px;border-radius:14px;border:1px solid #ffffff22;background:rgba(10,16,30,.94);color:#eef4ff;font-size:13px;font-weight:700;line-height:1.45;text-align:center;box-shadow:0 14px 40px #000a;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:utIn .3s ease both}
+.update-toast[hidden]{display:none}
+.update-toast.ok{border-color:#79f0bd66}
+.update-toast.info{border-color:#68e1ff66}
+.update-toast.warn{border-color:#ffd27766;color:#ffe9b8}
+@keyframes utIn{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+.app-footer .build-tag{color:#64718a;letter-spacing:.06em}
