@@ -49,6 +49,8 @@
       this.ixLunge = 0;
       this.ixContactWith = null; this.ixContactFrames = 0;
       this.ixGrind = 0; this.ixSteal = 0; this.ixHitFlash = 0;
+      // battle stats for the results screen (counted here so every phone shows the same numbers)
+      this.ixStats = { clashes: 0, heavy: 0, maxImpact: 0, stolen: 0, lostSpin: 0, lunges: 0, grind: 0, peakBurst: 0, dealt: 0 };
     }
     ixAggression() {
       const c = this.c || {};
@@ -83,7 +85,7 @@
           const push = TUNE.lunge * aggr * (.75 + .25 * clamp(d / innerR, 0, 1));
           this.vx += ux * push; this.vy += uy * push;
           this.impactBoost = Math.max(this.impactBoost || 0, 34 * aggr);
-          this.ixLunge = 1;
+          this.ixLunge = 1; this.ixStats.lunges++;
           this.ixLungeCd = TUNE.lungeCooldown[0] + (TUNE.lungeCooldown[1] - TUNE.lungeCooldown[0]) * Math.random() * (1.2 - aggr * .3);
           fx({ type: 'lunge', a: this, x: this.x, y: this.y, ux, uy, power: aggr });
         }
@@ -112,6 +114,7 @@
         this.ixEngage(dt, opponent);
       }
       super.update(dt, opponent);
+      if (this.ixStats && (this.burstMeter || 0) > this.ixStats.peakBurst) this.ixStats.peakBurst = Math.min(100, this.burstMeter || 0);
       if (this.out && !wasOut) fx({ type: 'out', a: this });
     }
   };
@@ -129,6 +132,8 @@
       b.omega = sb * Math.max(0, wb + flow * .72);
       a.spin = a.omega; b.spin = b.omega;
       const giver = flow > 0 ? a : b, taker = flow > 0 ? b : a;
+      if (taker.ixStats) taker.ixStats.stolen += Math.abs(flow) * .72;
+      if (giver.ixStats) giver.ixStats.lostSpin += Math.abs(flow);
       taker.ixSteal = Math.min(1, (taker.ixSteal || 0) + Math.abs(flow) * .18);
       if (Math.abs(flow) > .16) fx({ type: 'steal', a: giver, b: taker, amount: Math.abs(flow) });
     } else {
@@ -162,6 +167,8 @@
       return dv;
     };
     const da = hit(a, b, ux, uy), db = hit(b, a, -ux, -uy);
+    if (a.ixStats) a.ixStats.dealt += da;
+    if (b.ixStats) b.ixStats.dealt += db;
     return Math.max(da, db);
   }
 
@@ -195,6 +202,8 @@
     if (frames === 1 && impact > 40) {
       const dv = knockback(a, b, ux, uy, impact);
       const tier = impact > 230 ? 3 : impact > 140 ? 2 : 1;
+      for (const t of [a, b]) if (t.ixStats) { t.ixStats.clashes++; if (impact > t.ixStats.maxImpact) t.ixStats.maxImpact = impact; }
+      if (tier === 3) { const strong = (a.ixLunge || 0) >= (b.ixLunge || 0) ? a : b; if (strong.ixStats) strong.ixStats.heavy++; }
       fx({ type: 'hit', a, b, x: a.x + ux * a.r, y: a.y + uy * a.r, ux, uy, impact, tier, dv,
         rel: [(b.vx - a.vx), (b.vy - a.vy)], spinA: Math.sign(a.omega || 0), spinB: Math.sign(b.omega || 0) });
     }
@@ -212,6 +221,7 @@
       a.burstMeter = (a.burstMeter || 0) + wear * 1.4 * (112 - (a.c.b || 70)) / 60;
       b.burstMeter = (b.burstMeter || 0) + wear * 1.4 * (112 - (b.c.b || 70)) / 60;
       a.ixGrind = b.ixGrind = 1;
+      if (a.ixStats) a.ixStats.grind++; if (b.ixStats) b.ixStats.grind++;
       if (frames % 3 === 0) fx({ type: 'grind', a, b, x: a.x + ux * a.r, y: a.y + uy * a.r, tx, ty, power: Math.abs(surf) });
       // a long lock is pried apart
       if (frames > 42) { const sep = 26 + frames * .2; a.vx -= ux * sep; a.vy -= uy * sep; b.vx += ux * sep; b.vy += uy * sep; a.ixContactFrames = b.ixContactFrames = 0; }

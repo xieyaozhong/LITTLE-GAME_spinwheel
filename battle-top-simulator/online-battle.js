@@ -14,9 +14,11 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261217c';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261217e';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
+  const PICK_MS = 30000;                    // matched rooms: time to pick before the battle starts by itself
+  const SEEK_MS = 10000;                    // matchmaking: how long to look for a person before the computer steps in
   const Steer = window.ArenaSteer = window.ArenaSteer || { v: [[0, 0], [0, 0]] };
   const BROKERS = (() => {
     const q = new URLSearchParams(location.search).get('broker');
@@ -238,6 +240,7 @@
     Det.seed(+p.seed >>> 0);
     Det.enter();
     try { startHandler.call(q('#start')); } finally { Det.exit(); }
+    if (window.__arenaDebug) window.__arenaDebug.start = { W, H, outerR, innerR, L: B.L, tops: tops.map(t => Object.fromEntries(Object.entries(t).filter(([, v]) => ['number', 'boolean', 'string'].includes(typeof v)))) };
     accumulator = 0; last = nowMs();
     UI.render();
     if (running && inRoom()) {
@@ -391,19 +394,23 @@
     return { t: 'room', v: VERSION, host: Net.id, code: Net.code, seat: null, ready: false, mode: currentMode(),
       sides: { p1: readSide('p1'), p2: null }, score: [score[0], score[1]], battle: null, paused: false, watchers: 0, rs: 0, at: Date.now() };
   }
-  async function hostCreate() {
+  async function hostCreate(opts = {}) {
+    if (!opts.auto) { CPU.stop(); matchCancel(); }
     Net.mode = 'connecting'; Net.error = ''; UI.render();
-    Net.code = roomCode();
+    Net.code = opts.code || roomCode();
     try {
-      const mq = await new MultiMQ(BROKERS, newMQ).start();
+      const mq = opts.mq || await new MultiMQ(BROKERS, newMQ).start();
       Net.mq = mq; Net.mode = 'host'; Net.closed = false;
       wireHost();
       Net.room = freshRoom();
+      if (opts.auto) { Net.room.auto = true; Net.room.hostReady = !!opts.ready; Net.room.pickDeadline = 0; }
       setUrlRoom(Net.code);
       publishRoom(true);
       enterRoomUI();
+      return true;
     } catch (e) {
       Net.mode = 'off'; Net.error = '連不上中繼伺服器，請確認網路後再試一次。'; UI.render();
+      return false;
     }
   }
   // A host that reloads the page gets its room back from the relay's retained copy.
@@ -430,7 +437,7 @@
     mq.onstatus = st => { Net.linkOk = st === 'online'; UI.render(); };
     mq.onreconnect = () => publishRoom(true);
     mq.subscribe(T('c'));
-    clearInterval(Net.tickTimer); Net.tickTimer = setInterval(sendTick, 100);
+    clearInterval(Net.tickTimer); Net.tickTimer = setInterval(() => { sendTick(); autoRoomTick(); }, 100);
     clearInterval(Net.presTimer); Net.presTimer = setInterval(hostPresence, 4000);
     Net.linkOk = true;
   }
@@ -455,6 +462,20 @@
     }
     if (now - Net.lastRoomAt > 10000) publishRoom(true);
   }
+  // matched rooms start by themselves: both ready, or the pick timer runs out
+  function autoRoomTick() {
+    const r = Net.room;
+    if (!isHost() || !r || !r.auto || running || !r.seat || !r.seat.online || !r.sides.p2) return;
+    const both = r.ready && r.hostReady;
+    if (!both) Net.bothAt = 0; else if (!Net.bothAt) Net.bothAt = Date.now();
+    if ((both && Date.now() - Net.bothAt > 1400) || (r.pickDeadline && Date.now() >= r.pickDeadline)) { Net.bothAt = 0; hostStart(true); }
+  }
+  function hostToggleReady() {
+    const r = Net.room; if (!isHost() || !r || !r.auto || running) return;
+    r.sides.p1 = readSide('p1'); r.hostReady = !r.hostReady; publishRoom(true); UI.render();
+  }
+  function readyToggle() { if (isGuest()) guestToggleReady(); else if (isHost()) hostToggleReady(); }
+  const myReady = () => isGuest() ? !!Net.ready : !!(Net.room && Net.room.hostReady);
   function sendTick() {
     if (!isHost() || !B.active || !Net.room.battle || Net.room.battle.id !== B.id) return;
     if (!running && B.ended) return;
@@ -471,7 +492,10 @@
       if (m.v !== VERSION) { publishRoom(true); return; }
       const seatFree = !seat || seat.cid === from || (!seat.online && Date.now() - (Net.seatSeen || 0) > 30000);
       if (seatFree) {
-        if (!seat || seat.cid !== from) { room.seat = { cid: from, online: true }; room.ready = false; room.sides.p2 = null; }
+        if (!seat || seat.cid !== from) {
+          room.seat = { cid: from, online: true }; room.ready = false; room.sides.p2 = null;
+          if (room.auto) room.pickDeadline = Date.now() + PICK_MS;
+        }
         room.seat.online = true; Net.seatSeen = Date.now(); Net.watchers.delete(from);
       } else Net.watchers.set(from, Date.now());
       publishRoom(true);
@@ -497,15 +521,22 @@
   }
   function hostCanStart() {
     const r = Net.room;
+    if (r.auto) {
+      if (!r.seat) return '對手已離開。按「重新配對」找新的對手。';
+      if (!r.seat.online) return '對手目前離線，等他回來再開始。';
+      if (!r.sides.p2) return '對手還在載入，請稍等一下。';
+      if (!(r.ready && r.hostReady) && Date.now() < (r.pickDeadline || 0)) return '雙方都按「準備」，或倒數結束就開戰。';
+      return '';
+    }
     if (!r.seat) return '還沒有對手加入，先把房號傳給朋友。';
     if (!r.seat.online) return '對手目前離線，等他回來再開始。';
     if (!r.sides.p2) return '對手還在載入，請稍等一下。';
     if (!r.ready) return '對手還在挑選，等他按「準備」。';
     return '';
   }
-  function hostStart() {
+  function hostStart(force) {
     if (running) return;
-    const why = hostCanStart();
+    const why = force ? '' : hostCanStart();
     if (why) { UI.flash(why); return; }
     const room = Net.room;
     room.sides.p1 = readSide('p1');
@@ -519,8 +550,9 @@
     };
     Net.lastHash = null;
     if (!beginBattle(p)) {                       // e.g. an invalid relay lineup: the game already explained why
-      B.active = true; UI.render(); return;
+      B.active = true; if (room.auto) room.pickDeadline = Date.now() + 10000; UI.render(); return;
     }
+    if (room.auto) { room.ready = false; room.hostReady = false; room.pickDeadline = 0; }
     room.battle = p; room.paused = false;
     publishRoom(true);
     sendTick();
@@ -550,7 +582,8 @@
   }
 
   /* ---------- guest / spectator ---------- */
-  async function joinRoom(code) {
+  async function joinRoom(code, opts = {}) {
+    if (!opts.auto) { CPU.stop(); matchCancel(); Net.autoPick = null; }
     code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     if (code.length !== 5) { Net.error = '房號是 5 個英文或數字。'; UI.render(); return; }
     Net.mode = 'connecting'; Net.error = ''; Net.code = code; UI.render();
@@ -654,6 +687,7 @@
     const room = parse(payload); if (!room || room.t !== 'room') return;
     Net.hostSeen = Date.now();
     const prev = Net.room; Net.room = room;
+    if (room.at) Net.skew = room.at - Date.now();
     if (room.v !== VERSION) { Net.error = '你和房主的遊戲版本不同，請兩邊都重新整理頁面。'; UI.render(); return; }
     const wasMode = Net.mode;
     Net.mode = room.seat && room.seat.cid === Net.id ? 'guest' : 'watch';
@@ -666,8 +700,8 @@
         if (!isGuest()) writeIfChanged('p2', room.sides.p2);
         else if (wasMode !== 'guest' || !room.sides.p2) {
           // just took the red seat (or came back after a reload): restore what we picked before, then report it
-          if (room.sides.p2 && !Net.lastSideJson) writeSide('p2', room.sides.p2, true);
-          sendSide(true);
+          if (room.auto && Net.autoPick) { writeSide('p2', Net.autoPick, true); Net.autoPick = null; Net.lastSideJson = ''; sendSide(true); Net.ready = true; Net.readyAt = Date.now(); sendToHost({ t: 'ready', v: true }); }
+          else { if (room.sides.p2 && !Net.lastSideJson) writeSide('p2', room.sides.p2, true); sendSide(true); }
         } else if (modeChanged) sendSide(true);
       }
       if (!running && !(B.active && room.battle && room.battle.id === B.id && !B.ended)) {
@@ -774,7 +808,7 @@
     const btn = e.target.closest && e.target.closest('#start,#pause,#reset');
     if (!btn) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (btn.id === 'start') { if (isHost()) hostStart(); else if (isGuest()) guestToggleReady(); }
+    if (btn.id === 'start') { if (isHost()) { if (Net.room && Net.room.auto) hostToggleReady(); else hostStart(); } else if (isGuest()) guestToggleReady(); }
     else if (btn.id === 'pause') {
       if (!running) return;
       if (isHost()) hostSetPause(!paused); else if (isGuest()) sendToHost({ t: 'pause', v: !paused });
@@ -788,6 +822,7 @@
     if (!rb || rb.id !== B.id) return;
     Net.room.battle.ended = true; Net.room.battle.result = r;
     Net.room.score = [score[0], score[1]]; Net.room.paused = false;
+    if (Net.room.auto) { Net.room.ready = false; Net.room.hostReady = false; Net.room.pickDeadline = Date.now() + PICK_MS + 5000; }
     publishRoom(true);
   };
 
@@ -797,13 +832,17 @@
     const mq = Net.mq;
     setTimeout(() => mq && mq.close(), 150);
     clearInterval(Net.tickTimer); clearInterval(Net.presTimer); clearTimeout(Net.foTimer); clearTimeout(Net.roomTimer);
-    Object.assign(Net, { mode: 'off', code: '', mq: null, room: null, tick: null, ready: false, lastSideJson: '' });
+    clearTimeout(Match.hostWait);
+    // a matched guest played red with their own top: put it back on the blue side for next time
+    const carry = isGuest() && Net.room && Net.room.auto ? readSide('p2') : null;
+    Object.assign(Net, { mode: 'off', code: '', mq: null, room: null, tick: null, ready: false, lastSideJson: '', bothAt: 0, autoPick: null });
     shown.p1 = shown.p2 = '';
     if (running || tops.length) resetHandler?.call(q('#reset'));
     B.active = false; B.id = null;
     releaseLogicalSize();
     setUrlRoom('');
     exitRoomUI();
+    if (carry) writeSide('p1', carry, true);
     if (!silent) Net.error = '';
     UI.render();
   }
@@ -830,6 +869,7 @@
         for (const p of pointers.values()) if (p.team === team) return -1;
         return team;
       }
+      if (CPU.active) { for (const p of pointers.values()) if (p.team === 0) return -1; return 0; }
       const [lx, ly] = logicalPoint(e.clientX, e.clientY), taken = new Set([...pointers.values()].map(p => p.team));
       let best = -1, bestD = Infinity;
       for (const t of tops) {
@@ -900,7 +940,7 @@
     function release() {
       for (const p of pointers.values()) push(p.team, [0, 0], true);
       pointers.clear();
-      if (!inRoom()) { Steer.v[0] = [0, 0]; Steer.v[1] = [0, 0]; }
+      if (!inRoom()) { Steer.v[0] = [0, 0]; if (!CPU.active) Steer.v[1] = [0, 0]; }
     }
     // drawn in the arena's logical space after everything else
     function draw() {
@@ -938,7 +978,236 @@
     drawSceneBeforeSteer();
     try { Input.draw(); } catch (e) { console.error(e); }
     Input.frame();
+    try { CPU.frame(); } catch (e) { console.error(e); }
   };
+
+  /* =====================================================================
+     Matchmaking: find someone on the relays, or play the computer
+     Everyone looking for a game announces itself on a lobby topic once a second. Of two seekers the
+     one with the smaller id proposes a room code, the other accepts, the proposer confirms and opens
+     the room (as host, blue), and the other joins it (red). Both already picked their tops, so the
+     room starts by itself. Nobody within SEEK_MS: the computer takes the red side.
+     ===================================================================== */
+  const LOBBY = () => ROOT + 'lobby/' + VERSION;
+  const Match = { state: 'off', mq: null, t0: 0, since: 0, peer: '', code: '', mine: null, seekTimer: 0, tickTimer: 0, hostWait: 0 };
+  const matching = () => Match.state !== 'off';
+  function lobbySend(o) { if (Match.mq) Match.mq.publish(LOBBY(), JSON.stringify({ ...o, from: Net.id })); }
+  function seek() { if (Match.state === 'seeking') lobbySend({ t: 'seek' }); }
+  function matchStart(retry) {
+    if (matching() || running) return;
+    if (inRoom()) leaveRoom(true);
+    CPU.stop();
+    Net.error = '';
+    if (currentMode() === 'relay') { applyMode('single', true); UI.flash('配對對戰使用單挑模式。'); }
+    Match.mine = readSide('p1');
+    Match.state = 'connecting'; Match.since = Date.now(); Match.peer = ''; Match.code = '';
+    if (!retry || !Match.t0) Match.t0 = Date.now();
+    MatchScreen.show('seeking'); UI.render();
+    clearInterval(Match.tickTimer); Match.tickTimer = setInterval(matchTick, 200);
+    new MultiMQ(BROKERS, newMQ).start(7000).then(mq => {
+      if (Match.state !== 'connecting') { mq.close(); return; }
+      Match.mq = mq; mq.onmessage = onLobby; mq.subscribe(LOBBY());
+      Match.state = 'seeking'; Match.since = Date.now();
+      seek(); clearInterval(Match.seekTimer); Match.seekTimer = setInterval(seek, 1000);
+      UI.render();
+    }).catch(() => { if (Match.state === 'connecting') toCpu('連不上配對伺服器，先和電腦對戰。'); });
+  }
+  function matchStop() {
+    clearInterval(Match.seekTimer); clearInterval(Match.tickTimer);
+    const mq = Match.mq; Match.mq = null;
+    if (mq) { mq.onmessage = null; mq.close(); }
+    Match.state = 'off'; Match.peer = '';
+  }
+  function matchCancel() {
+    if (!matching()) return;
+    matchStop(); Match.t0 = 0; MatchScreen.hide(); UI.render();
+  }
+  function onLobby(topic, payload) {
+    if (topic !== LOBBY()) return;
+    const m = parse(payload); if (!m || typeof m.from !== 'string' || m.from === Net.id) return;
+    if (m.to && m.to !== Net.id) return;
+    if (m.t === 'seek') {
+      if (Match.state === 'seeking' && Net.id < m.from) {
+        Match.state = 'proposing'; Match.peer = m.from; Match.code = roomCode(); Match.since = Date.now();
+        lobbySend({ t: 'match', to: m.from, code: Match.code });
+      }
+    } else if (m.t === 'match') {
+      if (Match.state === 'seeking' && typeof m.code === 'string' && /^[A-Z0-9]{5}$/.test(m.code)) {
+        Match.state = 'accepting'; Match.peer = m.from; Match.code = m.code; Match.since = Date.now();
+        lobbySend({ t: 'accept', to: m.from, code: m.code });
+      }
+    } else if (m.t === 'accept') {
+      if (Match.state === 'proposing' && m.from === Match.peer && m.code === Match.code) {
+        lobbySend({ t: 'go', to: m.from, code: Match.code });
+        matched('host');
+      }
+    } else if (m.t === 'go') {
+      if (Match.state === 'accepting' && m.from === Match.peer && m.code === Match.code) matched('guest');
+    }
+  }
+  function matchTick() {
+    const now = Date.now();
+    if (Match.state === 'proposing' && now - Match.since > 3000) { Match.state = 'seeking'; Match.peer = ''; }
+    if (Match.state === 'accepting' && now - Match.since > 3500) { Match.state = 'seeking'; Match.peer = ''; }
+    if ((Match.state === 'seeking' || Match.state === 'connecting') && now - Match.t0 > SEEK_MS) toCpu();
+    MatchScreen.update();
+  }
+  async function matched(role) {
+    clearInterval(Match.seekTimer); clearInterval(Match.tickTimer);
+    const mq = Match.mq, code = Match.code; Match.mq = null;
+    Match.state = 'off';
+    MatchScreen.show('found');
+    if (role === 'host') {
+      const ok = await hostCreate({ auto: true, code, mq, ready: true });
+      if (!ok) { MatchScreen.hide(); return; }
+      clearTimeout(Match.hostWait);
+      // the other phone never showed up: keep looking
+      Match.hostWait = setTimeout(() => {
+        if (isHost() && Net.room && Net.room.auto && !Net.room.seat && !running) { leaveRoom(true); matchStart(true); }
+      }, 9000);
+    } else {
+      if (mq) { mq.onmessage = null; mq.close(); }
+      Net.autoPick = Match.mine;
+      await joinRoom(code, { auto: true });
+      if (!inRoom()) { Net.error = ''; matchStart(true); }
+    }
+  }
+  function toCpu(note) {
+    matchStop(); Match.t0 = 0;
+    CPU.start(note || '');
+  }
+  function rematch() {           // leave a matched room (or the computer) and look for someone new
+    if (running) return;
+    if (inRoom()) leaveRoom(false);
+    CPU.stop();
+    matchStart();
+  }
+
+  /* ---------- the computer opponent (red) ---------- */
+  const CPU = {
+    active: false, note: '', aim: [0, 0], next: 0, sway: 0,
+    start(note) {
+      this.active = true; this.note = note || '';
+      document.body.classList.add('cpu-on');
+      if (currentMode() === 'relay') applyMode('single', true);
+      this.pick();
+      MatchScreen.show('cpu');
+      UI.render();
+      // you already picked: the computer reveals itself in the arena
+      setTimeout(() => { if (this.active && !running && !inRoom()) { MatchScreen.hide(); q('#start')?.click(); } }, 1500);
+    },
+    stop() {
+      if (!this.active) return;
+      this.active = false; this.hidden = false;
+      Steer.v[1] = [0, 0];
+      document.body.classList.remove('cpu-on');
+      MatchScreen.hide();
+      UI.render();
+    },
+    pick() {
+      const mine = cfg.p1 && cfg.p1.preset;
+      const keys = Object.keys(metaPresets).filter(k => k !== 'custom' && k !== mine);
+      const key = keys[Math.floor(Math.random() * keys.length)] || 'shark';
+      const lps = typeof LAUNCH_POINTS === 'object' ? Object.keys(LAUNCH_POINTS) : ['standard'];
+      const launch = lps[Math.floor(Math.random() * lps.length)] || 'standard';
+      writeSide('p2', { cfg: { ...clone(metaPresets[key]), preset: key }, launch }, true);
+      this.key = key; this.hidden = true;
+    },
+    // a modest, human-ish pilot: attackers hunt, the others keep to the middle and sidestep
+    frame() {
+      if (!this.active) return;
+      if (running && this.hidden) { this.hidden = false; UI.render(); }
+      if (!running || paused) { if (!running) Steer.v[1] = [0, 0]; return; }
+      const mine = tops.find(t => (t.teamIndex ?? (t.index ? 1 : 0)) === 1 && !t.out && !t.burst);
+      const foe = tops.find(t => (t.teamIndex ?? (t.index ? 1 : 0)) === 0 && !t.out && !t.burst);
+      if (!mine) { Steer.v[1] = [0, 0]; return; }
+      const now = (time || 0) * 1000;                                                  // battle clock: thinks at the same pace however fast the phone runs
+      if (now < (this.last || 0)) this.next = 0;
+      this.last = now;
+      if (now >= this.next) {
+        this.next = now + 140 + Math.random() * 160;
+        const cx = W / 2, cy = H / 2, dx0 = mine.x - cx, dy0 = mine.y - cy, d0 = Math.hypot(dx0, dy0);
+        const type = mine.c?.type || 'balance', R = innerR || outerR * .74;
+        let ax = 0, ay = 0, m = 0;
+        if (d0 > R * .86) { ax = -dx0; ay = -dy0; m = .9; }                        // too close to the rim: back into the bowl
+        else if (foe) {
+          const lead = .28, fx = foe.x + (foe.vx || 0) * lead, fy = foe.y + (foe.vy || 0) * lead;
+          const tx = fx - mine.x, ty = fy - mine.y, dist = Math.hypot(tx, ty);
+          const rush = foe.ixLunging || Math.hypot(foe.vx || 0, foe.vy || 0) > 260;
+          if (type === 'attack') { if (dist < R * .75) { ax = tx; ay = ty; m = .65; } }     // short hunting bursts: steering costs spin
+          else if (type === 'balance') { if (dist < R * .5) { ax = tx; ay = ty; m = .45; } }
+          else if (rush && dist < R * .5) { ax = -ty; ay = tx; m = .55; }                    // stamina / defence: slip past a charge
+        }
+        const a = Math.atan2(ay, ax) + (Math.random() - .5) * .5;
+        this.aim = m > .05 ? [Math.cos(a) * m, Math.sin(a) * m] : [0, 0];
+      }
+      const lowSpin = (mine.energy || 0) < 18 ? .4 : 1;                               // steering costs spin: ease off when tired
+      Steer.v[1] = [Math.round(this.aim[0] * 100 * lowSpin), Math.round(this.aim[1] * 100 * lowSpin)];
+    }
+  };
+  window.ArenaCPU = CPU;
+  window.addEventListener('arena-phase', e => { if (CPU.active && e.detail && e.detail.phase === 'select' && !running) { CPU.pick(); UI.render(); } });
+
+  /* ---------- the matching screen ---------- */
+  const MatchScreen = (() => {
+    let el = null, mode = '', raf = 0, angle = 0;
+    function build() {
+      el = document.createElement('div');
+      el.className = 'match-screen'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite');
+      el.innerHTML = `<div class="match-card">
+        <div class="match-duel"><canvas width="200" height="200" class="match-me"></canvas><span class="match-vs">VS</span><div class="match-foe"><span>?</span></div></div>
+        <b class="match-title"></b><div class="match-sub"></div>
+        <div class="match-bar"><i></i></div>
+        <small class="match-hint"></small>
+        <button type="button" class="match-cancel">取消配對</button></div>`;
+      document.body.appendChild(el);
+      el.querySelector('.match-cancel').addEventListener('click', () => { if (mode === 'seeking') matchCancel(); });
+    }
+    function spin() {
+      if (!el || el.hidden) { raf = 0; return; }
+      angle += .32;
+      const g = el.querySelector('.match-me').getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 200, 200);
+      try { window.ArenaModels?.render(g, { c: cfg.p1, x: 100, y: 100, r: 66, angle, energy: 100, omega: 40, omega0: 50, tilt: .06, precession: angle * .05, index: 0, ixHitFlash: 0 }, { preview: true }); } catch (_) { }
+      raf = requestAnimationFrame(spin);
+    }
+    function show(m) {
+      if (!el) build();
+      mode = m; el.hidden = false; el.dataset.mode = m;
+      update();
+      if (!raf) raf = requestAnimationFrame(spin);
+    }
+    function hide() { if (el) el.hidden = true; mode = ''; }
+    function update() {
+      if (!el || el.hidden) return;
+      const left = Math.max(0, Math.ceil((SEEK_MS - (Date.now() - Match.t0)) / 1000));
+      const foe = el.querySelector('.match-foe');
+      if (mode === 'seeking') {
+        el.querySelector('.match-title').textContent = '配對中';
+        el.querySelector('.match-sub').textContent = Match.state === 'connecting' ? '正在連上配對伺服器…' : Match.peer ? '找到一位玩家，正在連線…' : `正在尋找線上對手… ${left}`;
+        el.querySelector('.match-hint').textContent = `${Math.round(SEEK_MS / 1000)} 秒內沒有真人玩家，就由電腦上場`;
+        el.querySelector('.match-bar i').style.width = Math.min(100, (Date.now() - Match.t0) / SEEK_MS * 100) + '%';
+        foe.innerHTML = '<span>?</span>'; foe.className = 'match-foe';
+      } else if (mode === 'found') {
+        el.querySelector('.match-title').textContent = '找到對手！';
+        el.querySelector('.match-sub').textContent = '對手已就位，準備開戰';
+        el.querySelector('.match-hint').textContent = '雙方的陀螺開戰時才揭曉';
+        el.querySelector('.match-bar i').style.width = '100%';
+        foe.innerHTML = '<span>?</span>'; foe.className = 'match-foe human';
+      } else if (mode === 'cpu') {
+        el.querySelector('.match-title').textContent = '電腦對手上場';
+        el.querySelector('.match-sub').textContent = CPU.note || '目前沒有線上玩家，先和電腦打一場';
+        el.querySelector('.match-hint').textContent = '想等真人，結算後可按「找真人」重新配對';
+        el.querySelector('.match-bar i').style.width = '100%';
+        foe.innerHTML = '<span>CPU</span>'; foe.className = 'match-foe cpu';
+      }
+      el.querySelector('.match-cancel').hidden = mode !== 'seeking';
+    }
+    // once the fight is on, the matching card gets out of the way
+    window.addEventListener('arena-phase', e => { if (e.detail && e.detail.phase !== 'select') hide(); });
+    setInterval(() => { if (running && mode && mode !== 'seeking') hide(); }, 300);
+    return { show, hide, update, get mode() { return mode; } };
+  })();
 
   /* =====================================================================
      Interface
@@ -946,7 +1215,7 @@
   const UI = { applying: false, flashMsg: '', flashTimer: 0 };
   function buildUI() {
     const css = document.createElement('link');
-    css.rel = 'stylesheet'; css.href = 'online-battle.css?v=2';
+    css.rel = 'stylesheet'; css.href = 'online-battle.css?v=3';
     document.head.appendChild(css);
     const box = document.createElement('section');
     box.className = 'online-box'; box.id = 'onlineBox';
@@ -961,8 +1230,16 @@
     anchor.insertAdjacentElement('beforebegin', box);
     const ready = document.createElement('button');
     ready.type = 'button'; ready.id = 'onlineReady'; ready.className = 'start online-ready'; ready.hidden = true;
-    ready.addEventListener('click', guestToggleReady);
+    ready.addEventListener('click', readyToggle);
     q('#start').insertAdjacentElement('afterend', ready);
+    const match = document.createElement('button');
+    match.type = 'button'; match.id = 'matchBtn'; match.className = 'start match-btn'; match.textContent = '配對對戰';
+    match.addEventListener('click', () => { if (running) return; if (matching()) matchCancel(); else if (CPU.active) rematch(); else matchStart(); });
+    q('#start').insertAdjacentElement('beforebegin', match);
+    const local = document.createElement('button');
+    local.type = 'button'; local.id = 'localBtn'; local.className = 'local-btn'; local.textContent = '本機雙人'; local.title = '一支手機，兩邊的陀螺都由你挑';
+    local.addEventListener('click', () => q('#start')?.click());
+    q('#start').insertAdjacentElement('beforebegin', local);
     box.addEventListener('click', onBoxClick);
     box.addEventListener('submit', e => { e.preventDefault(); joinRoom(q('#onlineJoinCode')?.value); });
     document.querySelectorAll('.side').forEach(side => {
@@ -995,6 +1272,8 @@
     else if (act === 'copy') copyLink();
     else if (act === 'leave') { if (!running || confirm('對戰還在進行，確定要離開房間嗎？')) leaveRoom(false); }
     else if (act === 'retry') { Net.error = ''; UI.render(); }
+    else if (act === 'match') { if (!running) rematch(); }
+    else if (act === 'cpu-end') { CPU.stop(); }
   }
   UI.flash = msg => { UI.flashMsg = msg; clearTimeout(UI.flashTimer); UI.flashTimer = setTimeout(() => { UI.flashMsg = ''; UI.render(); }, 4200); UI.render(); };
 
@@ -1024,10 +1303,29 @@
     document.body.classList.toggle('online-host', isHost());
     document.body.classList.toggle('online-guest', isGuest());
     document.body.classList.toggle('online-watch', isWatch());
-    codeEl.hidden = !on; codeEl.textContent = on ? `房號 ${Net.code}` : '';
+    const autoRoom = on && !!(Net.room && Net.room.auto);
+    document.body.classList.toggle('online-auto', autoRoom);
+    document.body.classList.toggle('matching', matching());
+    codeEl.hidden = !on || autoRoom; codeEl.textContent = on ? `房號 ${Net.code}` : '';
     let msg = '', tone = '';
-    if (Net.mode === 'off') {
-      sub.textContent = '兩支手機，各自操控一顆陀螺';
+    if (Net.mode === 'off' && CPU.active) {
+      sub.textContent = '電腦對手';
+      const state = 'cpu|' + (running ? 1 : 0);
+      if (body.dataset.state !== state) {
+        body.dataset.state = state;
+        body.innerHTML = `
+          <div class="online-seats">
+            <div class="online-seat blue me"><span>藍方</span><b>你</b></div>
+            <div class="online-seat red cpu"><span>紅方</span><b>電腦</b><i class="ok">CPU</i></div>
+          </div>
+          <div class="online-actions small">
+            <button type="button" data-act="match" class="online-primary">找真人對手</button>
+            <button type="button" data-act="cpu-end" class="ghost">結束電腦對戰</button>
+          </div>`;
+      }
+      msg = running ? '和電腦對戰中。拖曳競技盤可以微調你的陀螺。' : '電腦已挑好陀螺，開戰時揭曉。挑好你的陀螺後按「開始戰鬥」。';
+    } else if (Net.mode === 'off') {
+      sub.textContent = '自動配對，或開房間和朋友對戰';
       const want = (body.dataset.state !== 'off' || (UI.joinOpen ? 'j' : 'n') !== body.dataset.join);
       if (want) {
         body.dataset.state = 'off'; body.dataset.join = UI.joinOpen ? 'j' : 'n';
@@ -1035,6 +1333,8 @@
           <form class="online-join" ${UI.joinOpen ? '' : 'hidden'}><input id="onlineJoinCode" inputmode="latin" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="5" placeholder="輸入 5 碼房號" aria-label="房號"><button type="submit" class="online-primary">加入</button></form>`;
       }
       if (Net.error) { msg = Net.error; tone = 'error'; }
+      else if (matching()) msg = '配對中…';
+      else msg = '挑好藍方陀螺，按下方「配對對戰」自動找對手；沒有人時由電腦上場。';
     } else if (Net.mode === 'connecting') {
       sub.textContent = '連線中';
       if (body.dataset.state !== 'connecting') { body.dataset.state = 'connecting'; body.innerHTML = '<div class="online-wait"><span class="online-spin"></span>正在連上中繼伺服器…</div>'; }
@@ -1044,28 +1344,39 @@
       const redName = isGuest() ? '你' : seat ? (seat.online === false ? '對手（離線）' : '對手') : '等待加入…';
       const blueName = isHost() ? '你' : hostOnline ? '房主' : '房主（離線）';
       const redState = seat ? (room.ready ? '已準備' : '挑選中') : '';
-      const state = `room|${blueName}|${redName}|${redState}|${room.watchers || 0}|${Net.mode}`;
-      sub.textContent = isHost() ? '你是房主・藍方' : isGuest() ? '你是紅方' : '觀戰中';
+      const blueState = room.auto ? (room.hostReady ? '已準備' : '挑選中') : '';
+      const state = `room|${blueName}|${redName}|${redState}|${blueState}|${room.watchers || 0}|${Net.mode}|${room.auto ? 1 : 0}`;
+      sub.textContent = room.auto ? (isHost() ? '配對成功・你是藍方' : isGuest() ? '配對成功・你是紅方' : '觀戰中') : isHost() ? '你是房主・藍方' : isGuest() ? '你是紅方' : '觀戰中';
       if (body.dataset.state !== state) {
         body.dataset.state = state;
         body.innerHTML = `
           <div class="online-seats">
-            <div class="online-seat blue ${isHost() ? 'me' : ''}"><span>藍方</span><b>${esc(blueName)}</b></div>
+            <div class="online-seat blue ${isHost() ? 'me' : ''}"><span>藍方</span><b>${esc(room.auto && !isHost() ? (hostOnline ? '對手' : '對手（離線）') : blueName)}</b>${blueState ? `<i class="${room.hostReady ? 'ok' : ''}">${blueState}</i>` : ''}</div>
             <div class="online-seat red ${isGuest() ? 'me' : ''} ${seat ? '' : 'empty'}"><span>紅方</span><b>${esc(redName)}</b>${redState ? `<i class="${room.ready ? 'ok' : ''}">${redState}</i>` : ''}</div>
           </div>
           ${room.watchers ? `<div class="online-watchers">另有 ${room.watchers} 人觀戰</div>` : ''}
-          <div class="online-actions small">
+          ${room.auto ? `<div class="online-actions small">
+            <button type="button" data-act="match">重新配對</button>
+            <button type="button" data-act="leave" class="ghost">離開</button>
+          </div>` : `<div class="online-actions small">
             <button type="button" data-act="share">邀請朋友</button>
             <button type="button" data-act="line" class="line">LINE</button>
             <button type="button" data-act="copy">複製連結</button>
             <button type="button" data-act="leave" class="ghost">離開</button>
-          </div>`;
+          </div>`}`;
       }
       if (Net.error) { msg = Net.error; tone = 'error'; }
       else if (!Net.linkOk) { msg = '連線中斷，正在重新連線…'; tone = 'warn'; }
       else if (!hostOnline) { msg = '房主暫時沒有回應，等他回到畫面。'; tone = 'warn'; }
       else if (B.desync && B.active) { msg = '兩邊畫面出現落差，勝負以房主為準。'; tone = 'warn'; }
       else if (running) msg = paused ? '對戰暫停中，任一方按「繼續」恢復。' : '對戰進行中，兩邊畫面同步。';
+      else if (room.auto && (isHost() || isGuest())) {
+        const other = isHost() ? !!room.ready : !!room.hostReady, mine = myReady();
+        const left = room.pickDeadline ? Math.max(0, Math.ceil((room.pickDeadline - (Date.now() + (isHost() ? 0 : (Net.skew || 0)))) / 1000)) : 0;
+        if (isHost() && !room.seat) msg = '對手已離開。按「重新配對」找新的對手。';
+        else if (mine && other) msg = '雙方都準備好了，馬上開戰！';
+        else msg = (mine ? '已準備，等對手…' : '挑好陀螺後按「準備」。') + (left ? `　${left} 秒後自動開戰` : '');
+      }
       else if (isHost()) msg = hostCanStart() || '對手已準備，按「開始戰鬥」！';
       else if (isGuest()) msg = Net.ready ? '已準備，等房主開始。想換陀螺先按「取消準備」。' : '挑好你的紅方陀螺和發射點，然後按「準備」。';
       else msg = room.seat ? '紅方已有人，你正在觀戰。' : '紅方空著，馬上幫你入座…';
@@ -1078,23 +1389,24 @@
       const side = q('#' + id)?.closest('.side'), veil = side?.querySelector('.online-veil');
       if (!side || !veil) continue;
       let hide = false;
-      if (on && id !== mySide() && !running) {
+      if (!on && CPU.active && id === 'p2' && !running && CPU.hidden) hide = true;
+      else if (on && id !== mySide() && !running) {
         const cur = Net.room && Net.room.sides && Net.room.sides[id];
         hide = !(B.revealed && cur && B.revealed[id] === JSON.stringify(cur));
       }
       const empty = !(Net.room && Net.room.sides && Net.room.sides[id]);
-      veil.querySelector('b').textContent = empty ? '等待對手加入' : '對手正在挑選陀螺';
+      veil.querySelector('b').textContent = !on && CPU.active ? '電腦已挑好陀螺' : empty ? '等待對手加入' : '對手正在挑選陀螺';
       if (side.classList.contains('veiled') !== hide) {
         side.classList.toggle('veiled', hide);
         const n = q(id === 'p1' ? '#n1' : '#n2');
-        if (n && !running) n.textContent = hide ? '？？？' : cfg[id].name;
-      } else if (hide) { const n = q(id === 'p1' ? '#n1' : '#n2'); if (n && n.textContent !== '？？？') n.textContent = '？？？'; }
+        if (n && !running) n.textContent = hide ? (CPU.active && !on ? '電腦' : '？？？') : cfg[id].name;
+      } else if (hide) { const n = q(id === 'p1' ? '#n1' : '#n2'), mask = CPU.active && !on ? '電腦' : '？？？'; if (n && n.textContent !== mask) n.textContent = mask; }
     }
     // who can touch what
     const lockAll = running || isWatch();
     const p1 = q('#p1'), p2 = q('#p2');
-    if (p1) p1.inert = on && (lockAll || !isHost());
-    if (p2) p2.inert = on && (lockAll || !isGuest() || Net.ready);
+    if (p1) p1.inert = (on && (lockAll || !isHost() || (Net.room && Net.room.auto && Net.room.hostReady))) || matching();
+    if (p2) p2.inert = (on && (lockAll || !isGuest() || Net.ready)) || (!on && CPU.active);
     const label = q('.relay-mode-control label'); if (label) label.inert = on && (!isHost() || running);
     document.querySelectorAll('.online-tag').forEach(tag => {
       tag.hidden = !on;
@@ -1104,16 +1416,24 @@
     });
     const ready = q('#onlineReady');
     if (ready) {
-      ready.hidden = !isGuest();
+      const mine = myReady();
+      ready.hidden = !(isGuest() || (isHost() && autoRoom));
       ready.disabled = running;
-      ready.textContent = running ? '對戰進行中' : Net.ready ? '取消準備' : '準備';
-      ready.classList.toggle('is-ready', Net.ready);
+      ready.textContent = running ? '對戰進行中' : mine ? '取消準備' : '準備';
+      ready.classList.toggle('is-ready', mine);
     }
     const start = q('#start');
     if (start && isHost()) start.classList.toggle('online-blocked', !running && !!hostCanStart());
-    const reset = q('#reset'); if (reset) reset.classList.toggle('online-hidden', on && !isHost());
+    const reset = q('#reset'); if (reset) reset.classList.toggle('online-hidden', on && (!isHost() || autoRoom));
+    const mb = q('#matchBtn');
+    if (mb) {
+      mb.hidden = on;
+      mb.textContent = matching() ? '取消配對' : CPU.active ? '找真人' : '配對對戰';
+      mb.classList.toggle('secondary', CPU.active);
+      mb.disabled = running;
+    }
   };
-  setInterval(() => { if (inRoom()) UI.render(); }, 1000);
+  setInterval(() => { if (inRoom() || CPU.active || matching()) UI.render(); }, 1000);
 
   buildUI();
   UI.render();
@@ -1126,6 +1446,9 @@
   window.ArenaOnline = {
     version: VERSION, B, Net, fingerprint, beginBattle, physicsStep, readSide, writeSide, applyLogicalSize,
     hostCreate, joinRoom, leaveRoom, hostStart, render: () => UI.render(), Input,
+    role: () => Net.mode, mySide, canStart: () => isHost() ? hostCanStart() : '', toggleReady: () => readyToggle(),
+    ready: () => myReady(), auto: () => !!(inRoom() && Net.room && Net.room.auto), matchStart, matchCancel, rematch, Match, CPU, MatchScreen,
+    pickLeft: () => { const r = Net.room; return r && r.auto && r.pickDeadline ? Math.max(0, Math.ceil((r.pickDeadline - (Date.now() + (isHost() ? 0 : (Net.skew || 0)))) / 1000)) : 0; },
     dump: () => tops.map(t => Object.fromEntries(Object.entries(t).filter(([, v]) => ['number', 'boolean', 'string'].includes(typeof v))))
   };
 })();

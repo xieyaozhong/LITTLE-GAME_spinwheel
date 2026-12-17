@@ -1,0 +1,59 @@
+/* 1 選陀螺 → 2 戰鬥 → 3 結算 */
+.phase-steps{display:flex;gap:6px;margin:-4px 0 12px;counter-reset:step}
+.phase-steps span{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:8px 6px;border-radius:12px;border:1px solid #ffffff14;background:#ffffff07;color:#7d8ba5;font-size:12px;font-weight:900;letter-spacing:.06em;white-space:nowrap;transition:.25s}
+.phase-steps span i{display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#ffffff12;font-style:normal;font-size:11px}
+.phase-steps span.done{color:#b9c6dd}
+.phase-steps span.done i{background:#79f0bd33;color:#aef7d6}
+.phase-steps span.on{color:#fff;border-color:#68e1ff66;background:linear-gradient(135deg,#2b9fd6cc,#6b54e8cc);box-shadow:0 6px 18px #3f8cff33}
+.phase-steps span.on i{background:#ffffff33}
+
+/* stage 1: pick */
+body.phase-select .arena-shell,body.phase-select #log,body.phase-select .legend,body.phase-select .note,body.phase-select .hud .bar,body.phase-select #pause{display:none!important}
+body.phase-select .hud{margin-bottom:8px}
+/* stage 2: battle — only the arena and what you need while it runs */
+body.phase-battle .side,body.phase-battle .relay-mode-control,body.phase-battle .online-body,body.phase-battle .legend,body.phase-battle .note,body.phase-battle .app-footer,body.phase-battle .phase-steps{display:none!important}
+body.phase-battle #start,body.phase-battle #onlineReady,body.phase-battle #matchBtn{display:none!important}
+body.phase-battle .grid{grid-template-columns:minmax(0,1fr)!important}
+body.phase-battle .center{grid-column:1/-1!important;grid-row:auto!important;max-width:760px;width:100%;margin:0 auto}
+body.phase-battle .btns{grid-template-columns:1fr auto!important}
+body.phase-battle .online-box{padding:8px 12px}
+body.phase-battle .online-box .online-msg{margin-top:6px}
+/* stage 3: results */
+body.phase-result .btns{display:none!important}
+body.phase-result .arena{filter:saturate(.6) brightness(.6)}
+.result-screen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top)) 12px max(14px,env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 30%,#0d1a33cc,#03050bee);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow:auto}
+.result-screen[hidden]{display:none}
+.result-card{--win:#ffd277;width:min(520px,100%);padding:18px 16px 16px;border-radius:22px;border:1px solid #ffffff22;background:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--win) 22%,transparent),transparent 55%),linear-gradient(165deg,#16223a,#080e1c);box-shadow:0 30px 80px #000c,inset 0 1px #ffffff18;text-align:center;animation:resultIn .45s cubic-bezier(.2,.9,.25,1.2) both}
+@keyframes resultIn{from{opacity:0;transform:translateY(24px) scale(.94)}to{opacity:1;transform:none}}
+.result-kicker{font-size:11px;font-weight:900;letter-spacing:.3em;color:#93a5c4}
+.result-portraits{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 2px}
+.result-portraits canvas{width:112px;height:112px;border-radius:50%;background:#060b16;border:2px solid #ffffff18}
+.result-portraits canvas.win{border-color:var(--win);box-shadow:0 0 0 4px color-mix(in srgb,var(--win) 25%,transparent),0 10px 30px color-mix(in srgb,var(--win) 35%,transparent)}
+.result-vs{font-weight:900;color:#ffffff66;font-size:13px;letter-spacing:.1em}
+.result-winner b{display:block;font-size:30px;letter-spacing:.08em;color:#fff;text-shadow:0 0 24px color-mix(in srgb,var(--win) 70%,transparent)}
+.result-winner span{display:block;margin-top:2px;color:var(--win);font-weight:800;font-size:14px}
+.result-how{margin-top:4px;color:#b9c6dd;font-size:13px}
+.result-score{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0 12px}
+.result-score span{display:flex;align-items:center;gap:8px}
+.result-score b{font-size:28px;color:#fff}
+.result-score em{font-style:normal;font-size:11px;font-weight:900;letter-spacing:.1em}
+.result-score .b em{color:#5fd4ff}.result-score .r em{color:#ff7896}
+.result-score .dash{color:#ffffff44}
+.result-table{display:grid;gap:4px;margin:0 0 12px;padding:10px;border-radius:14px;background:#ffffff07;border:1px solid #ffffff10}
+.rt-head,.rt-row{display:grid;grid-template-columns:1fr 1.35fr 1fr;align-items:center;gap:8px;font-size:13px}
+.rt-head{padding-bottom:4px;border-bottom:1px solid #ffffff12;font-size:12px;font-weight:900}
+.rt-head .b{color:#5fd4ff;text-align:left}.rt-head .r{color:#ff7896;text-align:right}
+.rt-row .b{text-align:left;color:#dce6f7;font-weight:800}.rt-row .r{text-align:right;color:#dce6f7;font-weight:800}
+.rt-row .lead{color:#fff;text-shadow:0 0 12px #ffffff55}
+.rt-row .b.lead::before{content:"▲ ";color:#5fd4ff;font-size:9px}.rt-row .r.lead::after{content:" ▲";color:#ff7896;font-size:9px}
+.rt-row .label{display:grid;gap:3px;color:#93a5c4;font-size:11px;font-weight:800}
+.rt-row .meter{display:flex;height:4px;border-radius:9px;overflow:hidden;background:#ffffff10}
+.rt-row .meter .mb{background:#4fcfff}.rt-row .meter .mr{background:#ff5d83;margin-left:auto}
+.result-note{margin:-4px 0 10px;color:#ffe1a0;font-size:12px}
+.result-actions{display:grid;grid-template-columns:1.4fr 1fr;gap:8px}
+.result-actions.three{grid-template-columns:1.3fr 1fr 1fr}
+.result-actions button{min-height:48px;border-radius:14px;border:1px solid #ffffff22;background:#ffffff0d;color:#eef4ff;font-weight:900;font-size:15px;cursor:pointer}
+.result-again{background:linear-gradient(115deg,#4be0ff,#6df5b5 55%,#ddff8c)!important;color:#041015!important;border:0!important}
+.result-again:disabled{background:#2a3650!important;color:#b9c6dd!important}
+.result-actions button[hidden]{display:none}
+@media(max-width:420px){.result-winner b{font-size:26px}.result-portraits canvas{width:92px;height:92px}.rt-head,.rt-row{font-size:12px}}

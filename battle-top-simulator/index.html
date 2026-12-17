@@ -35,11 +35,11 @@
   .replace('physics-core.js?v=10','physics-core.js?v=online1')
   .replace('physics-runtime.js?v=10','physics-runtime.js?v=burst2')
   .replace('split-top.js?v=forge10','split-top.js?v=online1')
-  +'<scr'+'ipt src="interaction-v2.js?v=4"></scr'+'ipt>'
-  +'<scr'+'ipt src="top-models-v3.js?v=1"></scr'+'ipt>'
+  +'<scr'+'ipt src="interaction-v2.js?v=5"></scr'+'ipt>'
+  +'<scr'+'ipt src="top-models-v3.js?v=2"></scr'+'ipt>'
   +'<scr'+'ipt src="skill-fx-v5.js?v=1"></scr'+'ipt>'
   +'<scr'+'ipt src="battle-fx-v5.js?v=2"></scr'+'ipt>'
-  +'<scr'+'ipt src="online-det.js?v=1"></scr'+'ipt><scr'+'ipt src="online-battle.js?v=3"></scr'+'ipt>';
+  +'<scr'+'ipt src="online-det.js?v=1"></scr'+'ipt><scr'+'ipt src="online-battle.js?v=4"></scr'+'ipt><scr'+'ipt src="battle-phases.js?v=1"></scr'+'ipt>';
  html=html.replace('</head>',styles+'</head>').replace('</body>',onlineScripts+'</body>');
  document.open();document.write(html);document.close();
 })().catch(error=>{

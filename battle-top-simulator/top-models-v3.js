@@ -334,7 +334,7 @@
   // install: the base top class draws through this renderer; jump/raise wrappers keep working
   VisualTop.prototype.drawModel = function () { render(ctx, this); };
   window.ArenaModels = Object.freeze({
-    render: (g, t) => render(g, t), profiles: FAMILY, version: 'v3',
+    render: (g, t, opts) => render(g, t, opts), profiles: FAMILY, version: 'v3',
     // the cached body of a top, for effects that need its picture (burst pieces, ring-outs)
     spriteOf: (t, px = 2) => { const R = Math.round(Math.max(4, +t.r || 16) * 2) / 2; return sprite(t, R, px); }
   });

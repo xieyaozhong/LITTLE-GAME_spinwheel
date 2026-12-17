@@ -79,3 +79,43 @@ body.arena-live .arena{touch-action:none;-webkit-user-select:none;user-select:no
 .veil-top span{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#0b1220;border:2px solid #ffffff2e;color:#c9d5ea;font:900 22px system-ui;animation:veilSpin 3.2s linear infinite reverse}
 @keyframes veilSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.veil-top,.veil-top span{animation:none}}
+
+/* ---------- matchmaking + computer opponent ---------- */
+.btns{display:flex!important;flex-wrap:nowrap;align-items:stretch}
+.btns>button{flex:.8 1 0;min-width:0}
+.btns>button.start{flex:1.45 1 0}
+.btns>#fullscreen{flex:0 0 auto;min-width:44px}
+.btns>button[hidden]{display:none!important}
+.match-btn{background:linear-gradient(115deg,#ffd166,#ff7a59 55%,#ff4f8b)!important;color:#1a0710!important;border:0!important;font-weight:900!important;box-shadow:0 8px 22px #ff6a5a44}
+.match-btn.secondary{background:#ffffff12!important;color:#eef4ff!important;border:1px solid #ffffff26!important;box-shadow:none}
+body.online-host.online-auto #start{display:none!important}
+body.online-auto #reset{display:none!important}
+#localBtn{display:none!important;background:#ffffff12;color:#eef4ff;border:1px solid #ffffff26;font-weight:800}
+body.phase-select:not(.online-on):not(.cpu-on) #localBtn{display:block!important}
+body.phase-select:not(.online-on):not(.cpu-on) #start{display:none!important}
+body.phase-battle:not(.online-on) .online-box{display:none!important}
+.online-seat.cpu b::after{content:" 🤖";font-size:.9em}
+.online-actions .online-primary{background:linear-gradient(115deg,#4be0ff,#6df5b5)!important;color:#041015!important;border:0!important}
+
+.match-screen{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 50% 35%,#101d38dd,#03050bf2);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.match-screen[hidden]{display:none}
+.match-card{width:min(400px,100%);padding:22px 18px 18px;border-radius:22px;border:1px solid #ffffff22;background:linear-gradient(165deg,#16223a,#080e1c);box-shadow:0 30px 80px #000c,inset 0 1px #ffffff18;text-align:center;animation:resultIn .4s cubic-bezier(.2,.9,.25,1.2) both}
+.match-duel{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px}
+.match-me{width:104px;height:104px;border-radius:50%;background:radial-gradient(circle,#1a2c52,#060b16 70%);border:2px solid #4fcfff66;box-shadow:0 0 30px #4fcfff33}
+.match-vs{font-weight:900;color:#ffffff66;letter-spacing:.1em}
+.match-foe{width:104px;height:104px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#3a1530,#0b0610 70%);border:2px dashed #ff789688;color:#ff9db4;font-size:42px;font-weight:900}
+.match-foe span{display:inline-block;animation:foeSpin 1.6s linear infinite}
+.match-foe.human{border-style:solid;box-shadow:0 0 34px #ff5d8355}
+.match-foe.human span{animation:foePop .6s cubic-bezier(.2,1.4,.3,1) both}
+.match-foe.cpu{border-style:solid;font-size:24px;letter-spacing:.06em;box-shadow:0 0 34px #ff5d8355}
+.match-foe.cpu span{animation:foePop .6s cubic-bezier(.2,1.4,.3,1) both}
+@keyframes foeSpin{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}
+@keyframes foePop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+.match-title{display:block;font-size:26px;letter-spacing:.1em;color:#fff}
+.match-screen[data-mode=found] .match-title,.match-screen[data-mode=cpu] .match-title{color:#ffe38a;text-shadow:0 0 22px #ffb84d88}
+.match-sub{margin-top:4px;color:#c6d3ea;font-size:14px;min-height:1.4em}
+.match-bar{height:6px;margin:14px 4px 8px;border-radius:9px;background:#ffffff12;overflow:hidden}
+.match-bar i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,#4be0ff,#ff7a59);transition:width .25s linear}
+.match-hint{display:block;color:#8c9bb8;font-size:12px}
+.match-cancel{margin-top:14px;min-height:44px;width:100%;border-radius:14px;border:1px solid #ffffff26;background:#ffffff0d;color:#eef4ff;font-weight:900;font-size:15px;cursor:pointer}
+.match-cancel[hidden]{display:none}
