@@ -73,14 +73,14 @@ Top=class Top extends VisualTop{
  handleRims(){
   const cx=W/2,cy=H/2,dx=this.x-cx,dy=this.y-cy,d=mag(dx,dy)||1,nx=dx/d,ny=dy/d,radial=this.vx*nx+this.vy*ny;
   if(this.zone==='inner'&&d>innerR-this.r*.88&&this.rimCooldown<=0){
-   const outward=Math.max(0,radial),kinetic=.5*this.mass*outward*outward+this.lift*PHYS.liftEnergy+this.impactBoost*55,barrier=.5*this.mass*PHYS.innerBarrierSpeed**2;
+   const outward=Math.max(0,radial),kinetic=.5*this.mass*outward*outward+this.lift*PHYS.liftEnergy+this.impactBoost*55,barrier=.5*this.mass*PHYS.innerBarrierSpeed*PHYS.innerBarrierSpeed;
    if(kinetic>barrier){this.zone='outer';this.rimCooldown=.18;this.x=cx+nx*(innerR+this.r*.18);this.y=cy+ny*(innerR+this.r*.18);this.vx*=.93;this.vy*=.93;this.omega*=.985;this.spin=this.omega;this.lift=clamp(this.lift+.12,0,1);wave(this.x,this.y,'#ffd166',38);emit(this.x,this.y,'#ffd166',16,.72)}
    else{this.x=cx+nx*(innerR-this.r*.72);this.y=cy+ny*(innerR-this.r*.72);const e=clamp(this.tip.bounce+.08*this.c.d/100,.48,.72),nr=-Math.max(42,outward*e),tx=this.vx-radial*nx,ty=this.vy-radial*ny;this.vx=tx*.91+nr*nx;this.vy=ty*.91+nr*ny;this.omega*=.982;this.spin=this.omega;this.tiltVel+=outward*.0015;this.rimCooldown=.085;wave(this.x,this.y,'#8fd8ff',30)}
   }
   if(this.zone==='outer'){
    if(d<innerR-this.r*.36&&radial<0){this.zone='inner';this.rimCooldown=.14;wave(this.x,this.y,'#8fffc6',28)}
    if(d>outerR-this.r*.92&&this.rimCooldown<=0){
-    const outward=Math.max(0,radial),kinetic=.5*this.mass*outward*outward+this.lift*PHYS.liftEnergy+this.impactBoost*70,ang=Math.atan2(dy,dx),opening=Math.abs(Math.sin(ang))<.22,escape=PHYS.outerBarrierSpeed*(opening?.72:1),barrier=.5*this.mass*escape**2;
+    const outward=Math.max(0,radial),kinetic=.5*this.mass*outward*outward+this.lift*PHYS.liftEnergy+this.impactBoost*70,ang=Math.atan2(dy,dx),opening=Math.abs(Math.sin(ang))<.22,escape=PHYS.outerBarrierSpeed*(opening?.72:1),barrier=.5*this.mass*escape*escape;
     if(kinetic>barrier){this.out=true;emit(this.x,this.y,this.c.primary,76,1.55);emit(this.x,this.y,this.c.accent,34,1.1,'streak');wave(this.x,this.y,this.c.primary,72);shake=Math.max(shake,16);flash=.85;addLog(`${this.c.name} 的動能與離地量足以${opening?'穿過外層缺口':'越過外牆'}，正式出局！`)}
     else{this.x=cx+nx*(outerR-this.r*.78);this.y=cy+ny*(outerR-this.r*.78);const e=clamp(.58+this.tip.bounce*.12,.58,.70),nr=-Math.max(64,outward*e),tx=this.vx-radial*nx,ty=this.vy-radial*ny;this.vx=tx*.88+nr*nx;this.vy=ty*.88+nr*ny;this.omega*=.972;this.spin=this.omega;this.tiltVel+=outward*.0021;this.lift*=.55;this.rimCooldown=.11;wave(this.x,this.y,'#ffd38b',38);emit(this.x,this.y,'#ffd38b',14,.58)}
    }

@@ -254,23 +254,29 @@
   }
  };
 
+ /* one fixed 120 Hz physics step; online battles call it through window.arenaPhysicsStep */
+ function stepBattle(){
+  time+=PHYS_DT;
+  const frameTops=[...tops];
+  frameTops.forEach(t=>t.update(PHYS_DT,nearestEnemy(t)));
+  for(let i=0;i<tops.length;i++)for(let j=i+1;j<tops.length;j++)collide(tops[i],tops[j]);
+  [...tops].forEach(tryAutoSplit);
+  effects(PHYS_DT);result();
+ }
+ window.arenaStepBattle=stepBattle;
  loop=function(ts){
   const frame=Math.min((ts-last)/1000||0,.05);last=ts;
   if(running&&!paused){
    accumulator+=frame;let n=0;
    while(accumulator>=PHYS_DT&&n<7&&running){
-    time+=PHYS_DT;
-    const frameTops=[...tops];
-    frameTops.forEach(t=>t.update(PHYS_DT,nearestEnemy(t)));
-    for(let i=0;i<tops.length;i++)for(let j=i+1;j<tops.length;j++)collide(tops[i],tops[j]);
-    [...tops].forEach(tryAutoSplit);
-    effects(PHYS_DT);result();
+    (window.arenaPhysicsStep||stepBattle)();
     accumulator-=PHYS_DT;n++;
    }
    if(n===7)accumulator=0;
    bars();
   }else{effects(frame);accumulator=0}
-  drawScene();requestAnimationFrame(loop);
+  requestAnimationFrame(loop);
+  try{drawScene()}catch(error){if(!loop.drawError){loop.drawError=true;console.error(error)}}
  };
 
  const style=document.createElement('style');

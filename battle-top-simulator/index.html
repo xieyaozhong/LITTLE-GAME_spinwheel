@@ -7,7 +7,7 @@
 <meta name="description" content="選擇陀螺、調整發射策略，在高擬真的重力碗面中展開即時旋刃對決。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="旋刃競技場｜Beyblade X 對戰模擬器">
-<meta property="og:description" content="多層陀螺模型、即時碰撞與華麗旋轉特效，一鍵發射你的戰鬥陀螺。">
+<meta property="og:description" content="多層陀螺模型、即時碰撞與華麗旋轉特效。開個房間，和朋友用兩支手機連線對戰！">
 <meta property="og:image" content="https://xieyaozhong.github.io/LITTLE-GAME_spinwheel/battle-top-simulator/og-dual-v5.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://xieyaozhong.github.io/LITTLE-GAME_spinwheel/battle-top-simulator/og-dual-v5.png">
@@ -30,7 +30,11 @@
   .replace(/src="(rod-breaker|wooden-top-counter|split-top|twin-survivor|sky-pouncer|phase-cloak|charm-siren|twin-charm-betrayal|rage-berserker|rage-targeting|adaptive-morph|taiji-mystic-wheel-v2|taiji-rotation-visual|seven-sword-master|seven-sword-refinement|chrono-clock-emperor|worldpress-colossus|relay-team-synergy|relay-bond-visual-enhancement|skill-effects-v4)\.js\?[^\"]*"/g,'src="$1.js?v=forge10"')
   .replace('<scr'+'ipt src="skill-effects-v4.js?v=forge10">','<scr'+'ipt src="chameleon-reactive-cloak.js?v=1"></scr'+'ipt><scr'+'ipt src="skill-models.js?v=1"></scr'+'ipt><scr'+'ipt src="skill-effects-v4.js?v=forge10">')
   .replace('<scr'+'ipt src="interface-v3.js?v=5">','<scr'+'ipt src="model-forge.js?v=1"></scr'+'ipt><scr'+'ipt src="interface-v3.js?v=5">');
- html=html.replace('</head>',styles+'</head>').replace('</body>',modelScripts+'</body>');
+ const onlineScripts=modelScripts
+  .replace('physics-core.js?v=10','physics-core.js?v=online1')
+  .replace('split-top.js?v=forge10','split-top.js?v=online1')
+  +'<scr'+'ipt src="online-det.js?v=1"></scr'+'ipt><scr'+'ipt src="online-battle.js?v=1"></scr'+'ipt>';
+ html=html.replace('</head>',styles+'</head>').replace('</body>',onlineScripts+'</body>');
  document.open();document.write(html);document.close();
 })().catch(error=>{
  document.querySelector('.msg').textContent=error.message;

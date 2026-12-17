@@ -1,0 +1,66 @@
+/* Online battle panel */
+.online-box{position:relative;margin:12px 0 4px;padding:12px 13px;border:1px solid #ffffff1c;border-radius:16px;background:radial-gradient(circle at 0 0,#41ccff1c,transparent 46%),radial-gradient(circle at 100% 100%,#ff58791a,transparent 50%),linear-gradient(160deg,#141f35f0,#0a1222f0);box-shadow:inset 0 1px #ffffff12,0 10px 30px #0006}
+.online-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.online-title{display:flex;align-items:baseline;gap:8px;min-width:0;flex-wrap:wrap}
+.online-title b{font-size:14px;letter-spacing:.06em;color:#f4f8ff}
+.online-title small{color:#93a5c4;font-size:11px}
+.online-dot{width:8px;height:8px;border-radius:50%;background:#5d6b85;box-shadow:0 0 0 3px #5d6b8530;align-self:center;flex:0 0 auto}
+body.online-on .online-dot{background:#79f0bd;box-shadow:0 0 0 3px #79f0bd2e,0 0 12px #79f0bd}
+.online-code{flex:0 0 auto;padding:6px 11px;border-radius:999px;border:1px solid #ffd27766;background:#ffd2771a;color:#ffe1a0;font-weight:900;font-size:13px;letter-spacing:.12em;cursor:pointer}
+.online-code:active{transform:scale(.97)}
+.online-body{margin-top:10px}
+.online-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.online-actions.small{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:9px}
+.online-actions button,.online-join button{min-height:42px;padding:9px 10px;border-radius:12px;border:1px solid #ffffff1f;background:#ffffff0d;color:#e9f0ff;font-weight:800;font-size:13px;cursor:pointer;touch-action:manipulation}
+.online-actions.small button{min-height:38px;padding:7px 4px;font-size:12px}
+.online-actions button:hover,.online-join button:hover{border-color:#ffffff40;background:#ffffff16}
+.online-actions button.online-primary,.online-join button.online-primary{border-color:#68e1ff66;background:linear-gradient(135deg,#2b9fd6,#6b54e8);color:#fff;box-shadow:0 6px 18px #3f8cff33}
+.online-actions button.line{border-color:#06c75566;background:#06c7551f;color:#9cf5c0}
+.online-actions button.ghost{color:#aab6cc}
+.online-join{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}
+.online-join[hidden]{display:none}
+.online-join input{min-width:0;padding:10px 12px;border-radius:12px;border:1px solid #ffffff24;background:#060b16;color:#fff;font-size:18px;font-weight:900;letter-spacing:.3em;text-transform:uppercase;outline:none}
+.online-join input:focus{border-color:#68e1ff;box-shadow:0 0 0 3px #68e1ff2a}
+.online-join input::placeholder{letter-spacing:.04em;font-size:14px;font-weight:700;color:#62708b}
+.online-wait{display:flex;align-items:center;gap:9px;color:#b9c6dd;font-size:13px;padding:6px 2px}
+.online-spin{width:16px;height:16px;border-radius:50%;border:2px solid #ffffff25;border-top-color:#68e1ff;animation:onlineSpin .8s linear infinite}
+@keyframes onlineSpin{to{transform:rotate(360deg)}}
+.online-seats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.online-seat{position:relative;min-width:0;padding:9px 11px;border-radius:13px;border:1px solid #ffffff18;background:#ffffff08}
+.online-seat span{display:block;font-size:10px;font-weight:900;letter-spacing:.14em;color:#93a5c4}
+.online-seat b{display:block;margin-top:2px;font-size:14px;color:#f4f8ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.online-seat i{position:absolute;right:9px;top:9px;font-style:normal;font-size:10px;font-weight:900;color:#ffd38b}
+.online-seat i.ok{color:#79f0bd}
+.online-seat.blue{border-color:#41ccff44;background:linear-gradient(135deg,#41ccff18,#ffffff05)}
+.online-seat.red{border-color:#ff587944;background:linear-gradient(135deg,#ff587918,#ffffff05)}
+.online-seat.me{box-shadow:inset 0 0 0 1px #ffffff40}
+.online-seat.empty b{color:#8796b0;font-weight:700}
+.online-watchers{margin-top:6px;font-size:11px;color:#93a5c4}
+.online-msg{margin-top:9px;padding:8px 10px;border-radius:10px;background:#ffffff08;color:#c9d5ea;font-size:12px;line-height:1.5}
+.online-msg[hidden]{display:none}
+.online-msg.error{background:#ff58791a;color:#ffb3c1}
+.online-msg.warn{background:#ffd2771a;color:#ffe1a0}
+.online-msg.flash{background:#41ccff1a;color:#bdeeff}
+.online-tag{display:inline-block;margin-left:6px;padding:1px 7px;white-space:nowrap;border-radius:999px;border:1px solid #ffffff2a;background:#ffffff0e;color:#c9d5ea;font-size:10px;font-weight:900;letter-spacing:.04em;vertical-align:middle}
+@media(min-width:601px){body.online-on .side-toggle{display:none}}
+.online-tag.me{border-color:#79f0bd88;background:#79f0bd1f;color:#aef7d6}
+.online-tag[hidden]{display:none}
+/* the panel that belongs to the other player is shown but cannot be changed */
+body.online-on .side>[inert]{opacity:.82;filter:saturate(.85)}
+body.online-on .relay-mode-control label[inert] select{opacity:.65}
+/* buttons */
+body.online-guest #start,body.online-watch #start,body.online-watch #pause{display:none!important}
+.online-ready[hidden]{display:none!important}
+.online-ready.is-ready{background:linear-gradient(135deg,#2e3d58,#1b2539)!important;color:#c9d5ea!important;box-shadow:none!important}
+#start.online-blocked{filter:saturate(.35) brightness(.82)}
+#reset.online-hidden{display:none!important}
+body.online-guest .btns{grid-template-columns:1.45fr .8fr auto}
+body.online-watch .btns{grid-template-columns:auto;justify-content:end}
+@media(max-width:660px){body.online-guest .btns{grid-template-columns:1fr auto}}
+@media(max-width:420px){.online-actions.small{grid-template-columns:1fr 1fr}}
+/* Phones: the floating button bar is meant to sit at the bottom of the screen, but the blur on the
+   centre card turned that card into its frame, so the bar covered the score and the mode selector. */
+@media(max-width:840px){
+  .center>.card:first-child{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .app{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
+}
