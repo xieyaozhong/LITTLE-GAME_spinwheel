@@ -20,8 +20,9 @@
     attackKnock: 1.45,
     grindFrames: 4,
     grindDrain: .0105,
-    burstAttack: .5,
-    burstOther: .78,
+    burstAttack: .6,
+    burstOther: .9,
+    burstCap: 62,
     steer: 92,             // px/s² at a full drag
     steerCost: .7          // rad/s of spin per second at a full drag
   };
@@ -104,12 +105,14 @@
       return m;
     }
     update(dt, opponent) {
+      const wasOut = !!this.out;
       if (!this.out && !this.burst) {
         const steering = this.ixSteerNow(dt);
         this.ixSteering = steering;
         this.ixEngage(dt, opponent);
       }
       super.update(dt, opponent);
+      if (this.out && !wasOut) fx({ type: 'out', a: this });
     }
   };
 
@@ -171,18 +174,15 @@
     let vn0 = 0, ux = 0, uy = 0;
     if (touching) { ux = dx / d; uy = dy / d; vn0 = (b.vx - a.vx) * ux + (b.vy - a.vy) * uy; }
     // a lunging top's blade takes the hit on its edge: part of the burst damage it would get is shed
-    const preA = a.burstMeter || 0, preB = b.burstMeter || 0;
+    const wasBurstA = !!a.burst, wasBurstB = !!b.burst;
     previousCollide(a, b);
-    // more contacts would otherwise mean bursts within seconds: each contact does less burst damage,
-    // attack types least of all (their ratchets are built for collisions), lunging blades less again
-    const scale = t => (t.c.type === 'attack' ? TUNE.burstAttack : TUNE.burstOther) * (t.ixLunge > .2 ? .5 : 1);
-    if (!a.burst && a.burstMeter > preA) a.burstMeter = preA + (a.burstMeter - preA) * scale(a);
-    if (!b.burst && b.burstMeter > preB) b.burstMeter = preB + (b.burstMeter - preB) * scale(b);
     // both bursting on the same contact looks like a glitch: only the more damaged one goes
     if (a.burst && b.burst && rivals) {
       const keep = (a.burstMeter || 0) >= (b.burstMeter || 0) ? b : a;
       keep.burst = false; keep.burstMeter = 93; keep.ixHitFlash = 1;
     }
+    if (a.burst && !wasBurstA) fx({ type: 'burst', a });
+    if (b.burst && !wasBurstB) fx({ type: 'burst', a: b });
     if (!rivals) return;
     if (!touching || a.out || b.out || a.burst || b.burst || a.phaseInvisible || b.phaseInvisible) {
       if (a.ixContactWith === b) { a.ixContactWith = null; a.ixContactFrames = 0; }
@@ -218,6 +218,14 @@
     }
   };
 
+  // burst damage per contact (used inside the core collision): with this many more contacts a single
+  // head-on hit could otherwise burst a top in its first second. Each hit is capped, attack types take
+  // less (their ratchets are built for collisions) and a lunging blade less again.
+  window.arenaBurstGain = (t, g) => {
+    if (!(g > 0)) return g;
+    const k = (t.c?.type === 'attack' ? TUNE.burstAttack : TUNE.burstOther) * ((t.ixLunge || 0) > .2 ? .5 : 1);
+    return Math.min(g * k, TUNE.burstCap);
+  };
   window.ArenaInteraction = { TUNE, busy, isSpecial };
   document.documentElement.dataset.arenaInteraction = 'v2';
 })();

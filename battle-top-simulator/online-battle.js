@@ -14,7 +14,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261217b';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261217c';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
   const Steer = window.ArenaSteer = window.ArenaSteer || { v: [[0, 0], [0, 0]] };

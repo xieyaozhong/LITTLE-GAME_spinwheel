@@ -1,3 +1,4 @@
+const burstGain=(t,g)=>window.arenaBurstGain?window.arenaBurstGain(t,g):g;
 collide=function(a,b){
  if(a.out||b.out||a.burst||b.burst)return;const dx=b.x-a.x,dy=b.y-a.y,d=mag(dx,dy),min=a.r+b.r;if(!d||d>=min)return;
  const nx=dx/d,ny=dy/d,overlap=min-d,totalInv=a.invMass+b.invMass;a.x-=nx*overlap*a.invMass/totalInv;a.y-=ny*overlap*a.invMass/totalInv;b.x+=nx*overlap*b.invMass/totalInv;b.y+=ny*overlap*b.invMass/totalInv;
@@ -8,7 +9,7 @@ collide=function(a,b){
  const reduced=1/totalInv,shock=.5*reduced*impact*impact+Math.abs(jt*vt)*.5,align=.64+.36*Math.abs(Math.sin(a.angle*a.bladeCount()-b.angle*b.bladeCount())),loss=clamp(impact*.00024,0,.065);
  a.omega*=1-loss*(1.08-b.c.d/260);b.omega*=1-loss*(1.08-a.c.d/260);a.spin=a.omega;b.spin=b.omega;a.impactBoost=Math.max(a.impactBoost,impact*.46*b.c.a/100);b.impactBoost=Math.max(b.impactBoost,impact*.46*a.c.a/100);
  const lift=clamp(impact/430,0,.72);a.lift=clamp(a.lift+lift*(.42+b.c.a/220),0,1);b.lift=clamp(b.lift+lift*(.42+a.c.a/220),0,1);a.tiltVel+=(rnd(-1,1)*.22+impact*.0015)/a.tip.stability;b.tiltVel+=(rnd(-1,1)*.22+impact*.0015)/b.tip.stability;
- a.burstMeter+=shock*align*(112-a.c.b)/56000;b.burstMeter+=shock*align*(112-b.c.b)/56000;
+ a.burstMeter+=burstGain(a,shock*align*(112-a.c.b)/56000);b.burstMeter+=burstGain(b,shock*align*(112-b.c.b)/56000);
  const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;emit(cx,cy,'#fff7d6',Math.min(38,10+impact/6),clamp(.55+impact/260,.6,1.35));emit(cx,cy,'#ffb74d',Math.min(20,5+impact/11),.72,'streak');wave(cx,cy,'#fff',clamp(24+impact*.16,24,62));shake=Math.max(shake,clamp(impact*.035,2,13));flash=Math.max(flash,clamp(impact/600,.06,.48));
  [a,b].forEach(t=>{if(t.burstMeter>=100){t.burst=true;emit(t.x,t.y,t.c.primary,90,1.85);emit(t.x,t.y,t.c.accent,45,1.3,'streak');shake=18;flash=1;addLog(`${t.c.name} 的棘輪承受累積衝擊後爆裂！`)}});
 };

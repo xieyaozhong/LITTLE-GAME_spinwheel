@@ -112,7 +112,7 @@
       x:top.x,y:top.y,life:1,color:fxColor,secondary:top?.c?.accent||top?.c?.secondary||'#ffffff',
       label,mark:fxMark,kind,state,bond,strength,team,angle:motion.angle,radius:top.r||18,
       vx:motion.vx,vy:motion.vy,speed:motion.speed,spinSign:motion.dir,spinRate:motion.spinPower,mass:motion.mass,
-      seed:((top.index||0)+1)*1.731+time*.37
+      seed:((top.index||0)+1)*1.731+time*.37,top
     });
     if(skillBursts.length>6)skillBursts.shift();
     const forceful=kind==='rage'||kind==='breaker'||kind==='wooden'||kind==='sky';
@@ -307,7 +307,7 @@
   const previousEffects=effects;
   effects=function(dt){
     previousEffects(dt);
-    skillBursts.forEach(fx=>fx.life-=dt*(fx.bond ? .95 : 1.35));
+    skillBursts.forEach(fx=>fx.life-=dt*(window.ArenaSkillFx5?(fx.bond ? .8 : .95):(fx.bond ? .95 : 1.35)));
     for(let i=skillBursts.length-1;i>=0;i--)if(skillBursts[i].life<=0)skillBursts.splice(i,1);
   };
   function burstNode(x,y,r,color,power){
@@ -350,6 +350,7 @@
     }
   }
   function drawBurst(fx){
+    if(window.ArenaSkillFx5)return window.ArenaSkillFx5.burst(fx);
     const progress=clamp(1-fx.life,0,1),attack=clamp(progress/.10,0,1),decay=clamp((1-progress)/.72,0,1),power=attack*decay,travel=1-Math.pow(1-progress,3);
     const massScale=.82+(fx.mass||.7)*.26,speedScale=1+clamp((fx.speed||0)/300,0,1)*.22,r=(fx.radius*.82+14+(12+fx.strength*12)*travel)*massScale*speedScale;
     const inertia=reduceMotion ? .045 : .12;ctx.save();ctx.translate(fx.x+(fx.vx||0)*inertia*travel,fx.y+(fx.vy||0)*inertia*travel);ctx.globalCompositeOperation='screen';
