@@ -60,7 +60,7 @@ Top=class Top extends VisualTop{
   if(Math.abs(d-railR)>band||Math.abs(this.omega)<19)return;
   const nx=dx/d,ny=dy/d,sign=Math.sign(this.omega)||1,tx=-ny*sign,ty=nx*sign,along=this.vx*tx+this.vy*ty;if(along<-38)return;
   const boost=clamp(this.tip.rail*(Math.abs(this.omega)*1.28+Math.max(0,along)*.25),42,142);
-  this.vx+=tx*boost-nx*boost*.16;this.vy+=ty*boost-ny*boost*.16;this.omega*=.855;this.spin=this.omega;this.tiltVel+=.20+.18*this.tip.rail;this.lift=clamp(this.lift+.15+.09*this.tip.rail,0,1);this.xDashCooldown=1.05;
+  this.vx+=tx*boost-nx*boost*.16;this.vy+=ty*boost-ny*boost*.16;this.omega*=window.ArenaBalance?window.ArenaBalance.TUNE.dashKeep:.855;this.spin=this.omega;this.tiltVel+=.20+.18*this.tip.rail;this.lift=clamp(this.lift+.15+.09*this.tip.rail,0,1);this.xDashCooldown=1.05;
   emit(this.x,this.y,this.c.primary,24,.92,'streak');wave(this.x,this.y,this.c.accent,44);shake=Math.max(shake,5.5);
   if(performance.now()-lastZoneLog>650){addLog(`${this.c.name} 的軸尖咬合 Xtreme Line，將部分自轉轉換成 X Dash！`);lastZoneLog=performance.now()}
  }
@@ -80,7 +80,7 @@ Top=class Top extends VisualTop{
   if(this.zone==='outer'){
    if(d<innerR-this.r*.36&&radial<0){this.zone='inner';this.rimCooldown=.14;wave(this.x,this.y,'#8fffc6',28)}
    if(d>outerR-this.r*.92&&this.rimCooldown<=0){
-    const outward=Math.max(0,radial),kinetic=.5*this.mass*outward*outward+this.lift*PHYS.liftEnergy+this.impactBoost*70,ang=Math.atan2(dy,dx),opening=Math.abs(Math.sin(ang))<.22,escape=PHYS.outerBarrierSpeed*(opening?.72:1),barrier=.5*this.mass*escape*escape;
+    const outward=Math.max(0,radial),kinetic=.5*this.mass*outward*outward+this.lift*PHYS.liftEnergy+this.impactBoost*70,ang=Math.atan2(dy,dx),opening=Math.abs(Math.sin(ang))<.22,escape=PHYS.outerBarrierSpeed*(opening?.72:1),barrier0=.5*this.mass*escape*escape,barrier=window.arenaRingGuard?window.arenaRingGuard(this,barrier0,kinetic,opening):barrier0;
     if(kinetic>barrier){this.out=true;emit(this.x,this.y,this.c.primary,76,1.55);emit(this.x,this.y,this.c.accent,34,1.1,'streak');wave(this.x,this.y,this.c.primary,72);shake=Math.max(shake,16);flash=.85;addLog(`${this.c.name} 的動能與離地量足以${opening?'穿過外層缺口':'越過外牆'}，正式出局！`)}
     else{this.x=cx+nx*(outerR-this.r*.78);this.y=cy+ny*(outerR-this.r*.78);const e=clamp(.58+this.tip.bounce*.12,.58,.70),nr=-Math.max(64,outward*e),tx=this.vx-radial*nx,ty=this.vy-radial*ny;this.vx=tx*.88+nr*nx;this.vy=ty*.88+nr*ny;this.omega*=.972;this.spin=this.omega;this.tiltVel+=outward*.0021;this.lift*=.55;this.rimCooldown=.11;wave(this.x,this.y,'#ffd38b',38);emit(this.x,this.y,'#ffd38b',14,.58)}
    }

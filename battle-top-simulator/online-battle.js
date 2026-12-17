@@ -14,7 +14,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261217e';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261218a';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
   const PICK_MS = 30000;                    // matched rooms: time to pick before the battle starts by itself
@@ -122,17 +122,21 @@
   }
 
   // Every phone simulates in the same logical arena size, then scales the drawing to its own screen.
+  // Offline play uses the same size too, so a battle plays the same on a phone as on a computer
+  // (a small screen used to mean a small arena, and far more early ring-outs).
+  const ARENA_L = 600;
   function applyLogicalSize() {
-    if (!B.L) return;
-    const css = cv.getBoundingClientRect().width || B.L;
-    W = H = B.L; outerR = Math.min(W, H) * .445; innerR = outerR * .72;
+    const L = B.L || ARENA_L;
+    const css = cv.getBoundingClientRect().width;
+    W = H = L; outerR = Math.min(W, H) * .445; innerR = outerR * .72;
     dpr = Math.min(devicePixelRatio || 1, 2);
-    cv.width = Math.round(css * dpr); cv.height = Math.round(css * dpr);
-    const s = css / B.L;
+    if (css > 10) { cv.width = Math.round(css * dpr); cv.height = Math.round(css * dpr); }   // hidden arena: keep the last pixel size
+    const s = (css > 10 ? css : cv.width / dpr) / L;
     ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
   }
-  addEventListener('resize', () => { if (B.L) applyLogicalSize(); });
-  function releaseLogicalSize() { B.L = 0; resize(); }
+  addEventListener('resize', () => applyLogicalSize());
+  function releaseLogicalSize() { B.L = 0; applyLogicalSize(); }
+  applyLogicalSize();
 
   const prevLoop = loop;
   loop = function (ts) {
@@ -540,11 +544,10 @@
     if (why) { UI.flash(why); return; }
     const room = Net.room;
     room.sides.p1 = readSide('p1');
-    const css = cv.getBoundingClientRect().width;
     const p = {
       id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       seed: (Math.random() * 4294967296) >>> 0,
-      L: Math.max(280, Math.min(760, Math.round(B.L || css || 600))),
+      L: Math.max(280, Math.min(760, Math.round(B.L || ARENA_L))),
       mode: currentMode(), sides: { p1: clone(room.sides.p1), p2: clone(room.sides.p2) },
       score0: [score[0], score[1]], startedAt: Date.now(), ended: false, result: null
     };
@@ -1106,7 +1109,8 @@
     },
     pick() {
       const mine = cfg.p1 && cfg.p1.preset;
-      const keys = Object.keys(metaPresets).filter(k => k !== 'custom' && k !== mine);
+      const offered = [...document.querySelectorAll('#p1 select[data-k="preset"] option')].map(o => o.value);   // only tops a player can pick
+      const keys = (offered.length ? offered : Object.keys(metaPresets)).filter(k => metaPresets[k] && k !== 'custom' && k !== mine && k !== 'worldpressColossus');
       const key = keys[Math.floor(Math.random() * keys.length)] || 'shark';
       const lps = typeof LAUNCH_POINTS === 'object' ? Object.keys(LAUNCH_POINTS) : ['standard'];
       const launch = lps[Math.floor(Math.random() * lps.length)] || 'standard';

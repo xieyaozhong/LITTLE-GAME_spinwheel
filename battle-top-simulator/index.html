@@ -32,14 +32,16 @@
   .replace('<scr'+'ipt src="skill-effects-v4.js?v=forge10">','<scr'+'ipt src="chameleon-reactive-cloak.js?v=1"></scr'+'ipt><scr'+'ipt src="skill-models.js?v=1"></scr'+'ipt><scr'+'ipt src="skill-effects-v4.js?v=fx5">')
   .replace('<scr'+'ipt src="interface-v3.js?v=5">','<scr'+'ipt src="model-forge.js?v=1"></scr'+'ipt><scr'+'ipt src="interface-v3.js?v=5">');
  const onlineScripts=modelScripts
-  .replace('physics-core.js?v=10','physics-core.js?v=online1')
+  .replace('physics-core.js?v=10','physics-core.js?v=guard1')
   .replace('physics-runtime.js?v=10','physics-runtime.js?v=burst2')
   .replace('split-top.js?v=forge10','split-top.js?v=online1')
   +'<scr'+'ipt src="interaction-v2.js?v=5"></scr'+'ipt>'
+  +'<scr'+'ipt src="battle-balance.js?v=1"></scr'+'ipt>'
   +'<scr'+'ipt src="top-models-v3.js?v=2"></scr'+'ipt>'
   +'<scr'+'ipt src="skill-fx-v5.js?v=1"></scr'+'ipt>'
   +'<scr'+'ipt src="battle-fx-v5.js?v=2"></scr'+'ipt>'
-  +'<scr'+'ipt src="online-det.js?v=1"></scr'+'ipt><scr'+'ipt src="online-battle.js?v=4"></scr'+'ipt><scr'+'ipt src="battle-phases.js?v=2"></scr'+'ipt><scr'+'ipt src="app-update.js?v=1"></scr'+'ipt>';
+  +'<scr'+'ipt src="physics-fx-v6.js?v=1"></scr'+'ipt>'
+  +'<scr'+'ipt src="online-det.js?v=1"></scr'+'ipt><scr'+'ipt src="online-battle.js?v=5"></scr'+'ipt><scr'+'ipt src="battle-phases.js?v=3"></scr'+'ipt><scr'+'ipt src="app-update.js?v=2"></scr'+'ipt>';
  html=html.replace('</head>',styles+'</head>').replace('</body>',onlineScripts+'</body>');
  document.open();document.write(html);document.close();
 })().catch(error=>{

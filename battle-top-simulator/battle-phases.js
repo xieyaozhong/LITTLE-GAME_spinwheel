@@ -70,8 +70,7 @@
     else ({ W, H, outerR, innerR } = keep);
   });
   function fitArena() {
-    const B = A()?.B;
-    if (B && B.active && B.L) { A().applyLogicalSize(); return; }   // online: fixed logical arena, fit the drawing
+    if (A()?.applyLogicalSize) { A().applyLogicalSize(); return; }   // fixed logical arena: fit the drawing to the screen
     if (!running || cv.width < 10) { resize(); if (W >= 10) keep = { W, H, outerR, innerR }; }
   }
   // a start from the picking stage shows the arena first, so the battle begins at the real size
