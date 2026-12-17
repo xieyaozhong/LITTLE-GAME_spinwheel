@@ -14,8 +14,10 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261217a';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261217b';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
+  const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
+  const Steer = window.ArenaSteer = window.ArenaSteer || { v: [[0, 0], [0, 0]] };
   const BROKERS = (() => {
     const q = new URLSearchParams(location.search).get('broker');
     if (q) return q.split(',').filter(Boolean);
@@ -31,8 +33,17 @@
      ===================================================================== */
   const B = {
     active: false, id: null, L: 0, step: 0, ended: false, score0: [0, 0], result: null,
-    mine: new Map(), theirs: new Map(), desync: false, pace: null
+    mine: new Map(), theirs: new Map(), desync: false, pace: null,
+    inputs: new Map(), inputLog: [], inputIds: new Set(), inSeq: 0, logReady: true
   };
+  function addInput(ev) {
+    if (!ev || B.inputIds.has(ev.id)) return;
+    const s = Math.round(+ev.s), side = ev.side === 'p2' ? 'p2' : 'p1', v = Array.isArray(ev.v) ? ev.v : [0, 0];
+    const clean = { s, side, id: +ev.id || 0, v: [clamp(Math.round(+v[0] || 0), -100, 100), clamp(Math.round(+v[1] || 0), -100, 100)] };
+    B.inputIds.add(clean.id);
+    if (!B.inputs.has(s)) B.inputs.set(s, []);
+    const list = B.inputs.get(s); list.push(clean); list.sort((a, b) => a.id - b.id);
+  }
 
   // Visual effects run inside physics steps but must not touch the shared random stream.
   const baseEmit = emit, baseWave = wave, baseEffects = effects, baseAddLog = addLog;
@@ -61,6 +72,8 @@
 
   function physicsStep() {
     const was = running;
+    const due = B.inputs.get(B.step + 1);
+    if (due) { for (const ev of due) Steer.v[ev.side === 'p2' ? 1 : 0] = ev.v; B.inputs.delete(B.step + 1); }
     Det.enter();
     try { window.arenaStepBattle(); } finally { Det.exit(); }
     B.step++;
@@ -128,7 +141,8 @@
       let want = Math.min(Math.floor(accumulator / PHYS_DT), 7);
       accumulator -= want * PHYS_DT;
       if (want === 7) accumulator = 0;
-      const target = B.pace ? B.pace() : null;
+      const pace = B.pace ? B.pace() : null;
+      const target = pace ? pace.target : null;
       if (target != null) {
         const lag = target - B.step;
         if (lag > 360) want = Math.min(lag, 900);            // far behind (joined late, tab was hidden): fast-forward
@@ -136,6 +150,7 @@
         else if (lag < -10) want = 0;                         // ahead of the host: wait
         else if (lag < -3) want = Math.min(want, 1);
       }
+      if (pace && pace.cap != null) want = Math.max(0, Math.min(want, pace.cap - B.step));
       for (let n = 0; n < want && running; n++) physicsStep();
       bars();
     } else { effects(frame); accumulator = 0; }
@@ -208,17 +223,27 @@
   function beginBattle(p) {
     B.active = true; B.id = String(p.id); B.L = Math.max(200, Math.min(1200, Math.round(+p.L) || 600)); B.step = 0; B.ended = false; B.result = null;
     B.mine.clear(); B.theirs.clear(); B.desync = false;
+    B.inputs.clear(); B.inputLog = []; B.inputIds.clear(); B.inSeq = 0;
+    Steer.v[0] = [0, 0]; Steer.v[1] = [0, 0]; Input.release();
+    B.logReady = !inRoom() || isHost();
+    if (!B.logReady) { sendToHost({ t: 'log?', b: B.id }); (Net.pendingIn[B.id] || []).forEach(addInput); }
+    Net.pendingIn = {};
     applyMode(p.mode, false);
     writeSide('p1', p.sides.p1, false); writeSide('p2', p.sides.p2, false);
     score[0] = +p.score0[0] || 0; score[1] = +p.score0[1] || 0;
     q('#s1').textContent = score[0]; q('#s2').textContent = score[1];
     B.score0 = [score[0], score[1]];
+    B.revealed = { p1: JSON.stringify(p.sides.p1), p2: JSON.stringify(p.sides.p2) };
     applyLogicalSize();
     Det.seed(+p.seed >>> 0);
     Det.enter();
     try { startHandler.call(q('#start')); } finally { Det.exit(); }
     accumulator = 0; last = nowMs();
     UI.render();
+    if (running && inRoom()) {
+      const shell = q('.arena-shell'), r = shell && shell.getBoundingClientRect();
+      if (r && (r.top < -r.height * .25 || r.bottom > innerHeight + r.height * .25)) shell.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     return running;
   }
   function stopBattleLocally() {
@@ -339,7 +364,7 @@
     id: store.get('spinarena-cid') || ('c' + Math.random().toString(36).slice(2, 10)),
     code: '', mq: null, room: null, tick: null, hostSeen: 0, seatSeen: 0, watchers: new Map(),
     lastRoomAt: 0, roomTimer: 0, tickTimer: 0, presTimer: 0, sideTimer: 0, lastSideJson: '', ready: false,
-    lastHash: null, error: '', closed: false, version: VERSION
+    lastHash: null, error: '', closed: false, version: VERSION, pendingIn: {}
   };
   store.set('spinarena-cid', Net.id);
   const T = k => ROOT + Net.code + '/' + k;
@@ -405,7 +430,7 @@
     mq.onstatus = st => { Net.linkOk = st === 'online'; UI.render(); };
     mq.onreconnect = () => publishRoom(true);
     mq.subscribe(T('c'));
-    clearInterval(Net.tickTimer); Net.tickTimer = setInterval(sendTick, 250);
+    clearInterval(Net.tickTimer); Net.tickTimer = setInterval(sendTick, 100);
     clearInterval(Net.presTimer); Net.presTimer = setInterval(hostPresence, 4000);
     Net.linkOk = true;
   }
@@ -452,6 +477,7 @@
       publishRoom(true);
       return;
     }
+    if (m.t === 'log?') { if (m.b === B.id) Net.mq.publish(T('live'), JSON.stringify({ t: 'log', b: B.id, list: B.inputLog, h: B.step, to: from })); return; }
     if (seat && from === seat.cid) {
       Net.seatSeen = Date.now();
       if (!seat.online) { seat.online = true; publishRoom(); }
@@ -462,6 +488,7 @@
         publishRoom();
       } else if (m.t === 'ready') { room.ready = !!m.v && !!room.sides.p2; publishRoom(); }
       else if (m.t === 'pause') { if (running && !!m.v !== paused) hostSetPause(!!m.v); }
+      else if (m.t === 'steer' && Array.isArray(m.v)) hostInput('p2', m.v);
       else if (m.t === 'leave') { room.seat = null; room.ready = false; room.sides.p2 = null; publishRoom(true); }
       return;
     }
@@ -497,6 +524,12 @@
     room.battle = p; room.paused = false;
     publishRoom(true);
     sendTick();
+  }
+  function hostInput(side, v) {
+    if (!B.active || !running || paused || B.ended) return;
+    const ev = { s: B.step + INPUT_DELAY, side, v, id: ++B.inSeq };
+    B.inputLog.push(ev); addInput(ev);
+    Net.mq.publish(T('live'), JSON.stringify({ t: 'in', b: B.id, e: ev, h: B.step }));
   }
   function hostSetPause(v) {
     paused = v; accumulator = 0;
@@ -597,8 +630,18 @@
   }
   function onGuestMessage(topic, payload) {
     if (topic === T('live')) {
-      const m = parse(payload); if (!m || m.t !== 'tick') return;
+      const m = parse(payload); if (!m) return;
       Net.hostSeen = Date.now();
+      if (m.t === 'in' && m.e) {
+        if (B.active && m.b === B.id) addInput(m.e); else (Net.pendingIn[m.b] = Net.pendingIn[m.b] || []).push(m.e);
+        if (B.active && m.b === B.id && Net.tick && Net.tick.b === m.b && +m.h > Net.tick.s) { Net.tick.s = +m.h; Net.tick.rx = nowMs(); }
+        return;
+      }
+      if (m.t === 'log') {
+        if (B.active && m.b === B.id && !B.logReady) { (Array.isArray(m.list) ? m.list : []).forEach(addInput); B.logReady = true; }
+        return;
+      }
+      if (m.t !== 'tick') return;
       Net.tick = { b: m.b, s: +m.s || 0, p: !!m.p, rx: nowMs() };
       if (B.active && m.b === B.id) {
         if (m.hs) { B.theirs.set(m.hs, m.hh); if (B.theirs.size > 90) B.theirs.delete(B.theirs.keys().next().value); compareFingerprint(m.hs); }
@@ -661,13 +704,15 @@
     const rb = Net.room && Net.room.battle;
     if (rb && rb.id === B.id && rb.ended && rb.result) {
       if (running && B.step >= rb.result.endStep) { finishFromHost(rb.result); return null; }
-      return rb.result.endStep;
+      return B.logReady ? { target: rb.result.endStep, cap: rb.result.endStep } : { target: 0, cap: 0 };
     }
+    if (!B.logReady) return { target: 0, cap: B.step };          // wait for the drag log of this battle
     const tk = Net.tick;
-    if (!tk || tk.b !== B.id) return null;
+    if (!tk || tk.b !== B.id) return { target: null, cap: B.step + INPUT_DELAY };
     const age = (nowMs() - tk.rx) / 1000;
-    if (age > 4) return null;                    // the host went quiet: keep playing on our own
-    return tk.s + (tk.p ? 0 : Math.round(age * HZ));
+    const cap = tk.s + INPUT_DELAY;
+    if (age > 6) return { target: null, cap: null };            // the host went quiet: keep playing on our own
+    return { target: Math.min(cap, tk.s + (tk.p ? 0 : Math.round(age * HZ))), cap };
   };
   // The host's fight ended but this phone's did not (it disagreed somewhere): end it the host's way.
   function finishFromHost(r) {
@@ -764,12 +809,144 @@
   }
 
   /* =====================================================================
+     Finger-drag steering
+     Drag anywhere on the arena: the further you drag (up to ~56 px), the harder your top is nudged
+     that way. Offline every finger grabs the nearest top, so two people can share one phone.
+     Online your finger always steers your own colour, and the host times every nudge.
+     ===================================================================== */
+  const Input = (() => {
+    const RADIUS = 56, pointers = new Map();
+    let sendTimer = 0, lastSent = { v: [0, 0], at: 0 }, hintShown = false;
+    const arenaEl = q('.arena');
+    const teamOfTop = t => t?.teamIndex ?? (t?.index ? 1 : 0);
+    function logicalPoint(cx, cy) {
+      const r = cv.getBoundingClientRect();
+      return [(cx - r.left) * W / (r.width || 1), (cy - r.top) * H / (r.height || 1)];
+    }
+    function grabTeam(e) {
+      if (inRoom()) {
+        if (!isHost() && !isGuest()) return -1;
+        const team = isHost() ? 0 : 1;
+        for (const p of pointers.values()) if (p.team === team) return -1;
+        return team;
+      }
+      const [lx, ly] = logicalPoint(e.clientX, e.clientY), taken = new Set([...pointers.values()].map(p => p.team));
+      let best = -1, bestD = Infinity;
+      for (const t of tops) {
+        if (t.out || t.burst || taken.has(teamOfTop(t))) continue;
+        const d = Math.hypot(t.x - lx, t.y - ly);
+        if (d < bestD) { bestD = d; best = teamOfTop(t); }
+      }
+      return best;
+    }
+    function vectorOf(p) {
+      let dx = (p.x - p.x0) / RADIUS, dy = (p.y - p.y0) / RADIUS;
+      const m = Math.hypot(dx, dy);
+      if (m < .16) return [0, 0];
+      if (m > 1) { dx /= m; dy /= m; }
+      return [Math.round(dx * 100), Math.round(dy * 100)];
+    }
+    function push(team, v, now) {
+      if (!inRoom()) { Steer.v[team] = v; return; }
+      // online: send at most ~12 times a second, but a release goes out at once
+      const send = () => {
+        lastSent = { v, at: performance.now() };
+        if (isHost()) hostInput('p1', v); else if (isGuest()) sendToHost({ t: 'steer', v });
+      };
+      clearTimeout(sendTimer);
+      const same = v[0] === lastSent.v[0] && v[1] === lastSent.v[1];
+      if (same) return;
+      const wait = 80 - (performance.now() - lastSent.at);
+      if (now || wait <= 0 || (v[0] === 0 && v[1] === 0)) send(); else sendTimer = setTimeout(send, wait);
+    }
+    function showHint() {
+      if (hintShown || !arenaEl) return;
+      hintShown = true;
+      const tip = document.createElement('div');
+      tip.className = 'steer-hint'; tip.textContent = '在競技盤上拖曳，可以微調陀螺方向';
+      arenaEl.appendChild(tip);
+      setTimeout(() => tip.classList.add('gone'), 3200); setTimeout(() => tip.remove(), 4200);
+    }
+    if (arenaEl) {
+      arenaEl.addEventListener('pointerdown', e => {
+        if (!running || paused || e.button > 0) return;
+        const team = grabTeam(e); if (team < 0) return;
+        e.preventDefault();
+        try { arenaEl.setPointerCapture(e.pointerId); } catch (_) { }
+        pointers.set(e.pointerId, { team, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, v: [0, 0] });
+      });
+      arenaEl.addEventListener('pointermove', e => {
+        const p = pointers.get(e.pointerId); if (!p) return;
+        e.preventDefault();
+        p.x = e.clientX; p.y = e.clientY;
+        const v = vectorOf(p);
+        if (v[0] !== p.v[0] || v[1] !== p.v[1]) { p.v = v; push(p.team, v); }
+      });
+      const end = e => {
+        const p = pointers.get(e.pointerId); if (!p) return;
+        pointers.delete(e.pointerId); p.v = [0, 0]; push(p.team, [0, 0], true);
+      };
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => arenaEl.addEventListener(t, end));
+    }
+    let liveClass = false;
+    function frame() {
+      const live = running && !paused;
+      if (live !== liveClass) {
+        liveClass = live; document.body.classList.toggle('arena-live', live);
+        if (live && time < 1) showHint();
+        if (!live) release();
+      }
+    }
+    function release() {
+      for (const p of pointers.values()) push(p.team, [0, 0], true);
+      pointers.clear();
+      if (!inRoom()) { Steer.v[0] = [0, 0]; Steer.v[1] = [0, 0]; }
+    }
+    // drawn in the arena's logical space after everything else
+    function draw() {
+      if (!tops.length) return;
+      ctx.save();
+      for (const t of tops) {
+        if (t.out || t.burst) continue;
+        const m = Math.hypot(t.ixSteerX || 0, t.ixSteerY || 0); if (m < .05) continue;
+        const ux = t.ixSteerX / m, uy = t.ixSteerY / m, team = teamOfTop(t), col = team ? '255,96,132' : '80,210,255';
+        const start = t.r * 1.25, len = t.r * (1.1 + m * 1.6);
+        const grad = ctx.createLinearGradient(t.x + ux * start, t.y + uy * start, t.x + ux * (start + len), t.y + uy * (start + len));
+        grad.addColorStop(0, `rgba(${col},0)`); grad.addColorStop(1, `rgba(${col},${.35 + m * .45})`);
+        ctx.strokeStyle = grad; ctx.lineWidth = Math.max(2, t.r * .16); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(t.x + ux * start, t.y + uy * start); ctx.lineTo(t.x + ux * (start + len), t.y + uy * (start + len)); ctx.stroke();
+        const hx = t.x + ux * (start + len), hy = t.y + uy * (start + len), w = t.r * .32;
+        ctx.fillStyle = `rgba(${col},${.5 + m * .45})`;
+        ctx.beginPath(); ctx.moveTo(hx + ux * w * 1.2, hy + uy * w * 1.2); ctx.lineTo(hx - uy * w, hy + ux * w); ctx.lineTo(hx + uy * w, hy - ux * w); ctx.closePath(); ctx.fill();
+      }
+      for (const p of pointers.values()) {
+        const [ox, oy] = logicalPoint(p.x0, p.y0), [px, py] = logicalPoint(p.x, p.y);
+        const k = W / (cv.getBoundingClientRect().width || W), R = RADIUS * k, col = p.team ? '255,96,132' : '80,210,255';
+        let dx = px - ox, dy = py - oy; const m = Math.hypot(dx, dy); if (m > R) { dx = dx / m * R; dy = dy / m * R; }
+        ctx.strokeStyle = `rgba(${col},.45)`; ctx.lineWidth = 2 * k; ctx.setLineDash([5 * k, 5 * k]);
+        ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = `rgba(${col},.22)`; ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(${col},.85)`; ctx.beginPath(); ctx.arc(ox + dx, oy + dy, 13 * k, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5 * k; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    return { frame, draw, release, pointers };
+  })();
+  const drawSceneBeforeSteer = drawScene;
+  drawScene = function () {
+    drawSceneBeforeSteer();
+    try { Input.draw(); } catch (e) { console.error(e); }
+    Input.frame();
+  };
+
+  /* =====================================================================
      Interface
      ===================================================================== */
   const UI = { applying: false, flashMsg: '', flashTimer: 0 };
   function buildUI() {
     const css = document.createElement('link');
-    css.rel = 'stylesheet'; css.href = 'online-battle.css?v=1';
+    css.rel = 'stylesheet'; css.href = 'online-battle.css?v=2';
     document.head.appendChild(css);
     const box = document.createElement('section');
     box.className = 'online-box'; box.id = 'onlineBox';
@@ -788,6 +965,11 @@
     q('#start').insertAdjacentElement('afterend', ready);
     box.addEventListener('click', onBoxClick);
     box.addEventListener('submit', e => { e.preventDefault(); joinRoom(q('#onlineJoinCode')?.value); });
+    document.querySelectorAll('.side').forEach(side => {
+      const veil = document.createElement('div'); veil.className = 'online-veil';
+      veil.innerHTML = '<div class="veil-top" aria-hidden="true"><span>?</span></div><b>對手正在挑選陀螺</b><small>開始戰鬥時才會揭曉</small>';
+      side.querySelector('h2')?.insertAdjacentElement('afterend', veil);
+    });
     document.querySelectorAll('.side h2').forEach((h, i) => {
       const tag = document.createElement('span'); tag.className = 'online-tag'; tag.hidden = true; tag.dataset.side = i ? 'p2' : 'p1';
       h.insertBefore(tag, h.querySelector('.side-toggle'));
@@ -826,6 +1008,9 @@
   }
   function exitRoomUI() {
     document.body.classList.remove('online-on', 'online-host', 'online-guest', 'online-watch');
+    document.querySelectorAll('.side.veiled').forEach(s => s.classList.remove('veiled'));
+    B.revealed = null;
+    ['p1', 'p2'].forEach(id => { const n = q(id === 'p1' ? '#n1' : '#n2'); if (n && !running) n.textContent = cfg[id].name; });
     ['p1', 'p2'].forEach(id => { const el = q('#' + id); if (el) el.inert = false; });
     const label = q('.relay-mode-control label'); if (label) label.inert = false;
   }
@@ -888,6 +1073,23 @@
     if (UI.flashMsg) { msg = UI.flashMsg; tone = 'flash'; }
     msgEl.textContent = msg; msgEl.className = `online-msg ${tone}`; msgEl.hidden = !msg;
 
+    // blind pick: in a room you only see your own top until the battle starts
+    for (const id of ['p1', 'p2']) {
+      const side = q('#' + id)?.closest('.side'), veil = side?.querySelector('.online-veil');
+      if (!side || !veil) continue;
+      let hide = false;
+      if (on && id !== mySide() && !running) {
+        const cur = Net.room && Net.room.sides && Net.room.sides[id];
+        hide = !(B.revealed && cur && B.revealed[id] === JSON.stringify(cur));
+      }
+      const empty = !(Net.room && Net.room.sides && Net.room.sides[id]);
+      veil.querySelector('b').textContent = empty ? '等待對手加入' : '對手正在挑選陀螺';
+      if (side.classList.contains('veiled') !== hide) {
+        side.classList.toggle('veiled', hide);
+        const n = q(id === 'p1' ? '#n1' : '#n2');
+        if (n && !running) n.textContent = hide ? '？？？' : cfg[id].name;
+      } else if (hide) { const n = q(id === 'p1' ? '#n1' : '#n2'); if (n && n.textContent !== '？？？') n.textContent = '？？？'; }
+    }
     // who can touch what
     const lockAll = running || isWatch();
     const p1 = q('#p1'), p2 = q('#p2');
@@ -915,13 +1117,15 @@
 
   buildUI();
   UI.render();
+  // installable app: a network-first service worker (see sw.js)
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   const auto = new URLSearchParams(location.search).get('room');
   if (auto) setTimeout(() => joinRoom(auto), 60);
 
   /* test hooks (used by the automated multi-phone tests) */
   window.ArenaOnline = {
     version: VERSION, B, Net, fingerprint, beginBattle, physicsStep, readSide, writeSide, applyLogicalSize,
-    hostCreate, joinRoom, leaveRoom, hostStart, render: () => UI.render(),
+    hostCreate, joinRoom, leaveRoom, hostStart, render: () => UI.render(), Input,
     dump: () => tops.map(t => Object.fromEntries(Object.entries(t).filter(([, v]) => ['number', 'boolean', 'string'].includes(typeof v))))
   };
 })();
