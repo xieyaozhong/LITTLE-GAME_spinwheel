@@ -16,7 +16,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261224e';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261225a';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const DELAY = [24, 90];                   // steps between a drag being sent and it taking effect on every phone: long enough for the message to reach the slowest player
   const MAX_FRAME = .25, MAX_STEPS = 32;    // a slow phone draws less often, but its battle keeps real time
@@ -75,7 +75,7 @@
   }
   const PHYS_KEYS = ['index', 'teamIndex', 'x', 'y', 'vx', 'vy', 'omega', 'spin', 'angle', 'energy', 'burstMeter', 'tilt', 'tiltVel',
     'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits', 'wtH', 'wtV', 'wtSkid', 'ixQuiet', 'ixDuel', 'stoppedAt',
-    'mvId', 'mvPh', 'mvT', 'mvN', 'mvA', 'mvK', 'mvX', 'mvY', 'mvGauge', 'mvCd', 'mvRest', 'mvCtl', 'mvGuard', 'mvGhost', 'mvStun', 'mvBubble', 'mvHeld', 'mvMass', 'mvSum'];
+    'mvId', 'mvPh', 'mvT', 'mvN', 'mvA', 'mvK', 'mvX', 'mvY', 'mvGauge', 'mvCd', 'mvRest', 'mvCtl', 'mvGuard', 'mvGhost', 'mvStun', 'mvBubble', 'mvHeld', 'mvMass', 'mvSum', 'mvSink', 'trN', 'trT'];
 
   function physicsStep() {
     const was = running;

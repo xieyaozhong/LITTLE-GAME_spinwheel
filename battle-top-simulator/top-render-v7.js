@@ -38,6 +38,7 @@
     else if (t.c?.taijiV2 && t.taijiMode === 'yang') { css = '#ffe08a'; r = .22 + .5 * u(t.taijiFx); } else if (t.c?.taijiV2) { css = '#65e6c2'; r = .12 + .5 * u(t.taijiFx); }
     else if (t.skyJumpHeight > .05) { css = t.c.primary; r = .5; } else if (t.twinInheritancePulse > .05) { css = t.c.accent; r = u(t.twinInheritancePulse); }
     else if (t.chronoState && t.chronoState !== 'idle') { css = t.c.primary; r = .7; } else if (t.colossusSkillState && t.colossusSkillState !== 'idle') { css = t.c.primary; r = .5; } else if (t.relayBondSkillPulse > .05) { css = t.relayBondColor || t.c.primary; r = u(t.relayBondSkillPulse) * .8; }
+    if (r < .1 && window.ArenaTraitLook) { const q = window.ArenaTraitLook(t); if (q) { css = q[0]; r = q[1]; } }
     v.rimCss = css; go('rim', r, 16, 6);
     go('glow', 1 + .9 * u(t.skillClashPulse) + (r > .4 ? .5 : 0), 14, 5);
     const foe = t.c?.adaptiveMorph || t.c?.phaseCloak ? (t.morphObservedTarget && !t.morphObservedTarget.out ? t.morphObservedTarget : nearestFoe(t)) : null;
@@ -55,7 +56,7 @@
 
   /* ---------- height and shadow ---------- */
   const RISE = .60, SH = 1.42, LX = .60, LY = .72, shades = new Map();              // how far up the screen a unit of height is; where the lamp throws shadows
-  const heightOf = t => max(0, +t.wtH || 0), bigger = H => 1 + min(.6, H / 270);
+  const sunk = t => clamp(+t.mvSink || 0, 0, 1), heightOf = t => max(0, +t.wtH || 0), bigger = H => 1 + min(.6, H / 270);
   // the outline of a top as a soft shadow: `still` keeps the blades, `spun` is what is left of them at full speed
   function shadeOf(t) {
     const m = F.modelFor(t, false); if (!m) return null; const key = m.key + (t.morphMode || '') + (t.c.spin === 'L' ? 'L' : ''); let s = shades.get(key); if (s) return s;
@@ -85,7 +86,7 @@
       if (!t || !t.c || t.out || t.burst) continue; const v = viewOf(t); advance(t, v, now); if (v.holo > .98) continue;
       const m = F.modelFor(t, false); if (!m) continue; shadeOf(t); const up = (1 + .16 * u(t.skyJumpHeight || 0)) * bigger(heightOf(t));
       const j = F.jobOf(t, { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, fine: false, span: v.span, maxK: Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state });
-      if (j) { jobs.push(j); batch.set(t, j); }
+      if (j) { const sink = sunk(t); if (sink > 0) { j.lift = -sink * 1.24; j.floor = .02; } jobs.push(j); batch.set(t, j); }
     }
     const own = jobs.length; if (extra) jobs.push(...extra); let all = jobs.length > 0 && A3.draw(jobs); failed = own > 0 && !all;
     if (failed && jobs.length > own) { jobs.length = own; failed = !A3.draw(jobs); }                      // too much at once: the tops come first
@@ -96,7 +97,8 @@
   function render(g, t, opts = {}) {
     if (!t || !t.c || t.out || t.burst) return;
     if (opts.preview && A3.state.off) { A3.state.off = false; try { return render(g, t, opts); } finally { A3.state.off = true; } }     // stills are cheap on any phone
-    if (!A3.ok) return V3.render(g, t, opts);
+    const gone = sunk(t); if (gone > .97) return;
+    if (!A3.ok) { if (!gone) return V3.render(g, t, opts); g.save(); g.globalAlpha *= 1 - gone; try { return V3.render(g, t, opts); } finally { g.restore(); } }
     const r = max(4, +t.r || 16), tx = +t.x || 0, ty = +t.y || 0, live = !opts.preview && tops.includes(t), px = opts.px3d || scaleOf(g);
     const H = live ? heightOf(t) : 0, seen = live ? clamp((t.bbAge ?? time ?? 1) / .05, 0, 1) : 1;               // launched from above: it falls into the picture
     let j;
@@ -106,11 +108,11 @@
       j = F.jobOf(t, { size: sizeFor(r, half, px), inc: opts.inc ?? (opts.preview ? .62 : INC), half, span: opts.span || 0, K: opts.K, maxK: Q.maxK, lean: opts.lean ?? leanOf(+t.tilt || 0, .33), fx: opts.fx || {}, time: opts.time, chip: opts.chip });
       if (!j || !A3.draw([j], base())) return V3.render(g, t, opts);
     }
-    const lean = live ? viewOf(t).lean : 0;
+    const lean = live ? viewOf(t).lean : 0, under = live ? gone : 0;
     g.save();
     try {
-      castShadow(g, t, tx, ty, r, H, lean, seen);
-      if (t.team && live && H < 40) { g.strokeStyle = hex(t.team, .34 * (1 - H / 40)); g.lineWidth = r * .05; g.beginPath(); g.ellipse(tx, ty + r * .17, r * 1.13, r * 1.07, 0, .35, Math.PI - .35); g.stroke(); }
+      castShadow(g, t, tx, ty, r, H, lean, seen * (1 - under));
+      if (t.team && live && H < 40 && !under) { g.strokeStyle = hex(t.team, .34 * (1 - H / 40)); g.lineWidth = r * .05; g.beginPath(); g.ellipse(tx, ty + r * .17, r * 1.13, r * 1.07, 0, .35, Math.PI - .35); g.stroke(); }
       if (j) { g.globalAlpha *= seen; place(g, j, tx, ty - H * RISE, r * bigger(H)); }
     } finally { g.restore(); }
   }

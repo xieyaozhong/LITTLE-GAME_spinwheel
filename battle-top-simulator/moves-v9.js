@@ -442,6 +442,16 @@
     const rank = ['a', 'd', 's', 'w', 'b'].sort((p, q) => (+c[q] || 0) - (+c[p] || 0) || 'adswb'.indexOf(p) - 'adswb'.indexOf(q)); return { quick: FREE[rank[0]][0], big: FREE[rank[1]][1] };
   }
 
+  /* ---------------------------------------- traits ----------------------------------------
+     what a design does all the time, without being asked (tops-v10.js fills this in): shape → {
+       name, text      for the menus
+       init (t)        when the top enters
+       step (t, f, dt) every step while it spins; f is the rival it would go for, or null
+       touch (t, f, nx, ny, v, was)   first moment of a contact: direction to the rival, closing speed, [vx, vy, omega] before it
+       hold (t)        true: this top may not be thrown over the wall just now
+       wall (t, nx, ny, out, vx, vy)  it met the outer wall with speed `out`; vx, vy = before it bounced }                       */
+  const TRAITS = {}, traitOf = t => t && TRAITS[t.c?.shape];
+
   /* ---------------------------------------- the state of a top ---------------------------------------- */
   const PreviousTop = Top;
   Top = class Top extends PreviousTop {
@@ -450,7 +460,8 @@
       this.mvSet = setOf(data); this.mvGauge = this.mvSet.big ? TUNE.gauge.start : 0; this.mvCd = this.mvSet.quick ? rnd(...TUNE.quick.first) : 99; this.mvRest = 0; this.mvBigEnd = -9; this.mvFull = 0;
       this.mvId = ''; this.mvPh = 0; this.mvT = 0; this.mvN = 0; this.mvA = 0; this.mvK = 0; this.mvX = 0; this.mvY = 0; this.mvCtl = 0; this.mvCopy = 0; this.mvUses = 0; this.mvFoe = null; this.mvLead = null;   // the move that is running and its numbers
       this.mvGuard = 0; this.mvGhost = 0; this.mvStun = 0; this.mvBubble = 0; this.mvBubbleBy = null; this.mvHeld = 0; this.mvSafe = 0; this.mvMass = 1; this.mvSlip = 0; this.mvTossed = 0;
-      this.mvShots = []; this.mvZones = []; this.mvWalls = []; this.mvHist = []; this.mvNo = 0; this.mvSum = 0;
+      this.mvShots = []; this.mvZones = []; this.mvWalls = []; this.mvHist = []; this.mvNo = 0; this.mvSum = 0; this.mvSink = 0;                         // mvSink: 0 on the floor … 1 all the way under it
+      this.trN = 0; this.trT = 0; this.trA = 0; this.trB = 0; this.trC = 0; this.trFoe = null; TRAITS[data.shape]?.init?.(this);                          // what its trait counts
       if (this.ixStats) { this.ixStats.moves = 0; this.ixStats.breaks = 0; }
     }
   };
@@ -471,7 +482,7 @@
     return true;
   }
   function finish(t, how = 'end') {
-    const m = M[t.mvId], id = t.mvId; if (!t.mvPh) return; m?.end?.(t, t.mvFoe); setMass(t, 1); t.mvGhost = 0; t.mvPh = 0; t.mvCtl = 0; t.mvCopy = 0; t.mvRest = TUNE.rest; t.mvSafe = Math.max(t.mvSafe, 1.1); if (m?.big) t.mvBigEnd = time; if (!m?.big) t.mvCd = rnd(...TUNE.quick.again);
+    const m = M[t.mvId], id = t.mvId; if (!t.mvPh) return; m?.end?.(t, t.mvFoe); setMass(t, 1); t.mvGhost = 0; t.mvSink = 0; t.mvPh = 0; t.mvCtl = 0; t.mvCopy = 0; t.mvRest = TUNE.rest; t.mvSafe = Math.max(t.mvSafe, 1.1); if (m?.big) t.mvBigEnd = time; if (!m?.big) t.mvCd = rnd(...TUNE.quick.again);
     if (how !== 'end') { for (const k of ['mvShots', 'mvZones', 'mvWalls']) t[k] = t[k].filter(q => q.id !== id); } fx({ type: 'mv', ph: how, a: t, b: t.mvFoe, id });
   }
 
@@ -480,7 +491,8 @@
   function flying(t, dt) {
     if (!t.mvShots.length) return; const keep = [];
     for (const s of t.mvShots) {
-      s.age += dt; const m = M[s.id], f = rival(t); let dead = false;
+      s.age += dt; const m = M[s.id] || KIN[s.id], f = rival(t); let dead = false;
+      if (m?.fly) { if (m.fly(t, s, f, dt)) s.dead = 1; else keep.push(s); continue; }
       if (s.fall) { if (s.age >= s.fall) { fx({ type: 'mvLand', a: t, s, k: s.k, x: s.x, y: s.y }); if (f && open(f) && (f.wtH || 0) < 30) { const [ux, uy, d] = to(s, f.x, f.y); if (d < s.r + f.r * .5) shove(t, f, ux, uy, s.dv, { drain: s.drain, hop: s.hop, id: s.id, k: s.k, x: s.x, y: s.y }); } dead = true; } }
       else if (s.k === 'axe') {
         const q = s.age / s.life, out = Math.sin(Math.min(1, q) * Math.PI), sw = Math.sin(q * TAU) * 34 * s.s; s.x = t.x + s.ux * s.D * out - s.uy * sw; s.y = t.y + s.uy * s.D * out + s.ux * sw; s.cd -= dt;
@@ -499,6 +511,7 @@
     }
     t.mvShots = keep;
   }
+  const KIN = {};                                                                  // things a trait throws: like moves, but nobody has to begin them
   const ZONES = {
     ice(t, z, f, dt) { if (mag(f.x - z.x, f.y - z.y) > z.r || f.wtH > 3) return; f.mvStun = Math.max(f.mvStun, .06); f.mvSlip = .12; f.mvTossed = Math.max(f.mvTossed, .8); const v = mag(f.vx, f.vy), w = L(f.omega) * 1.15 * dt, c = Math.cos(w), s = Math.sin(w), g = v < 235 ? 1 + .7 * dt : 1, vx = f.vx; f.vx = (vx * c - f.vy * s) * g; f.vy = (vx * s + f.vy * c) * g; f.tiltVel += .3 * dt; },
     ember(t, z, f) { if (z.age < z.arm || !touching(f, z.x, z.y, z.r * .7) || f.wtH > 8) return; const [ux, uy] = to(z, f.x, f.y); shove(t, f, ux, uy, 42, { drain: 1, hop: 45, id: z.id, k: 'ember', x: z.x, y: z.y }); z.life = 0; },
@@ -544,7 +557,8 @@
       if (t.out || t.burst) { if (t.mvPh) finish(t, 'cut'); t.mvShots = []; t.mvZones = []; t.mvWalls = []; t.mvGuard = t.mvBubble = t.mvHeld = 0; continue; }
       if (t.timeFrozenBy) continue;                                                // all it made hangs in the air with it
       for (const k of ['mvStun', 'mvRest', 'mvSafe', 'mvHeld', 'mvGuard', 'mvSlip', 'mvTossed']) if (t[k] > 0) t[k] = Math.max(0, t[k] - dt);
-      floating(t, dt); flying(t, dt); areas(t, dt); solids(t, dt);
+      if (t.mvSink > 0 && !(t.mvHeld > 0) && !t.mvGhost) t.mvSink = 0;             // whoever let it down is gone: up again
+      floating(t, dt); flying(t, dt); areas(t, dt); solids(t, dt); const own = traitOf(t); if (own?.step && Math.abs(t.omega || 0) > 5) own.step(t, rival(t), dt);
       if (!(t.mvPh && t.mvId === 'rewind') && Math.round(time * 120) % 6 === 0) { t.mvHist.push([t.x, t.y, Math.abs(t.omega || 0)]); if (t.mvHist.length > 48) t.mvHist.shift(); }
     }
     for (const t of list) { if (t.mvId === undefined || t.out || t.burst || t.timeFrozenBy) continue; if (t.mvPh) run(t, dt); else think(t, dt); let q = 0; for (const s of t.mvShots) q += s.x + s.y * 3; for (const z of t.mvZones) q += z.x + z.y * 3 + z.age; for (const w of t.mvWalls) q += w.x + w.y * 3 + w.hp; t.mvSum = q; }
@@ -581,7 +595,8 @@
     const r = previousCollide(a, b); if (!fresh || a.ixContactWith !== b || a.ixContactFrames !== 1 || a.out || b.out || a.burst || b.burst) return r;
     if (closing > 30) { const g = TUNE.gauge.clash * clamp(closing / 330, 0, 1.2); for (const t of [a, b]) if (t.mvSet?.big && !(t.mvPh && M[t.mvId].big)) t.mvGauge = Math.min(100, t.mvGauge + g); }
     for (const [t, f] of [[a, b], [b, a]]) if (t.mvPh === 2 || t.mvRest > .4 || (t.mvLead && t.mvLead.mvPh === 2)) f.mvTossed = 1.3;            // a blow with a move behind it
-    touch(a, b, nx, ny, closing, S[0], S[1]); touch(b, a, -nx, -ny, closing, S[1], S[0]); return r;
+    touch(a, b, nx, ny, closing, S[0], S[1]); touch(b, a, -nx, -ny, closing, S[1], S[0]);
+    traitOf(a)?.touch?.(a, b, nx, ny, closing, S[0]); traitOf(b)?.touch?.(b, a, -nx, -ny, closing, S[1]); return r;
   };
   function touch(t, f, nx, ny, v, [vx, vy, w], fv) {
     const keepSpin = k => { if (Math.abs(t.omega) < Math.abs(w)) { t.omega += (w - t.omega) * k; t.spin = t.omega; } };
@@ -599,9 +614,14 @@
   // a top never throws itself out with its own move, and nobody is thrown out by the first good one: that wall holds until the battle is well under way
   const ringGuard = window.arenaRingGuard; if (ringGuard) window.arenaRingGuard = (t, b0, k, o) => ringGuard(t, b0, k, o) * (t.mvSafe > 0 ? 7 : t.mvTossed > 0 ? 1 + TUNE.wall[0] + TUNE.wall[1] * (window.ArenaBalance?.youth(t) || 0) : 1);
 
+  { const guard = window.arenaRingGuard || ((t, b) => b); window.arenaRingGuard = (t, b0, k, o) => traitOf(t)?.hold?.(t) ? 1e12 : guard(t, b0, k, o); }
+  window.arenaWallMet = (t, nx, ny, out, vx, vy) => { traitOf(t)?.wall?.(t, nx, ny, out, vx, vy); };
+  window.arenaRidgeMet = (t, nx, ny, out, vx, vy) => { traitOf(t)?.ridge?.(t, nx, ny, out, vx, vy); };              // … or was turned back by the low ridge inside
+
   // the top that strikes with a move leads with its strong side: its own ratchet suffers little, and the rival's not as much as from a wild crash
   const burstGain = window.arenaBurstGain; if (burstGain) window.arenaBurstGain = (t, g) => burstGain(t, g) * (t.mvPh === 2 && M[t.mvId]?.hit ? TUNE.burst[0] : rival(t)?.mvPh === 2 ? TUNE.burst[1] : 1);
 
-  window.ArenaMoves = { M, TUNE, SETS, setOf, step, begin, finish, rival };
+  window.ArenaMoves = { M, TUNE, SETS, setOf, step, begin, finish, rival, TRAITS, KIN, ZONES, traitOf,
+    kit: { TAU, L, lerp, smooth, turn, fx, dist, to, ahead, open, free, partner, side, boost, go, brake, carry, spinUp, take, setMass, shove, shock, shot, zone, wall, part, dashes, dashDone, touching, teamOf, alive, burst } };
   document.documentElement.dataset.arenaMoves = 'v9';
 })();

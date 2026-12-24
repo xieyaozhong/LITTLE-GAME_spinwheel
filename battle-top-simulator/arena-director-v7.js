@@ -55,6 +55,8 @@
     /* a push of `amp` arena units along (ux, uy), `roll` radians, `push` more zoom at the peak */
     kick(ux, uy, amp, roll = 0, push = 0) { if (reduced.matches || !running) return; const k = 1 / sqrt(C.z); J.vx += ux * amp * k * 66; J.vy += uy * amp * k * 66; J.vr += roll * 54; J.vz += push * 48; const m = hypot(J.vx, J.vy); if (m > 1300) { J.vx *= 1300 / m; J.vy *= 1300 / m; } J.vr = clamp(J.vr, -1.6, 1.6); J.vz = min(J.vz, 3.2); }, get jolt() { return J; },
     look(a, b, ms = 900, z = 2.4) { const now = performance.now(); if (mode !== 'follow' || reduced.matches) return; focus.a = a; focus.b = b; focus.z = min(z, CLOSE); focus.until = max(now + ms, focus.a === a ? focus.until : 0); },
+    /* at once the whole arena, for a top that is suddenly somewhere else */
+    wide(a, b, ms = 900) { if (mode !== 'follow') return; this.look(a, b, ms, 1); if (reduced.matches) return; C.x = W / 2; C.y = H / 2; C.z = 1; C.vx = C.vy = C.vz = 0; },
     set(m) { mode = m === 'full' ? 'full' : 'follow'; try { localStorage.setItem(KEY, mode); } catch (_) { } paint(); }
   };
 

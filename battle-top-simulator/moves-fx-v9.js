@@ -295,6 +295,9 @@
   const mate = t => tops.find(o => o !== t && alive(o) && teamOf(o) === teamOf(t));
   function gather2(p, t, css, sec) { scene({ dur: sec + .4, step(s) { if (!alive(p) || t.mvPh !== 1) s.t = 9; }, floor(s) { const q = clamp(s.t / sec, 0, 1); glow(p.x, p.y, p.r * 2.6, css, .2 + .4 * q); ctx.strokeStyle = rgba(css, .4 + .5 * q); ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU - s.t * 5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (3.4 - 2.1 * q), a, a + 1.3); ctx.stroke(); } } }); }
 
+  /* tables that later files add to: pictures of other shots, of their landing, of what a trait does, of what a top always wears */
+  const SHOT = {}, LAND = {}, GONE = {}, TRAIT = {}, UNDER = {}, ABOVE = {}, WORN = {};
+
   /* ======================================== what is there: drawn from the physics every frame ======================================== */
   const props = new WeakMap(), age = new WeakMap(), born = o => { let b = age.get(o); if (b === undefined) age.set(o, b = now()); return now() - b; };
   function ensure(o, make) { if (props.has(o)) return; props.set(o, 1); if (solid()) try { make(o); } catch (e) { console.error(e); } }
@@ -311,6 +314,7 @@
       else if (s.k === 'axe') { actor({ prop: 'axe', pal: palOf(t, { a: '#ff5a3a' }), s: t.r * 3.1, in: .04, out: .08, rim: '#ff7a5a', rimA: .7, layer: 'over', step(a, dt) { hold(a, !s.dead); a.x = s.x; a.y = s.y; a.h = 15; a.lean = PI / 2 - .12; a.prec = a.rot = (a.rot || 0) + 21 * dt * s.s; } }); const Q = []; scene({ dur: 3, step(q) { if (s.dead) { q.t = 9; return; } Q.push([s.x, s.y]); if (Q.length > 16) Q.shift(); }, over() { ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; for (let i = 1; i < Q.length; i++) { const q = i / Q.length; ctx.strokeStyle = rgba('#ff4a2a', .5 * q * q); ctx.lineWidth = 26 * q; ctx.beginPath(); ctx.moveTo(Q[i - 1][0], Q[i - 1][1] - 6); ctx.lineTo(Q[i][0], Q[i][1] - 6); ctx.stroke(); ctx.strokeStyle = rgba('#ffd9a0', .7 * q * q); ctx.lineWidth = 4 * q; ctx.stroke(); } } }); }
       else if (s.k === 'star') actor({ prop: 'starcore', pal: PALETTE({ primary: s.no % 2 ? t.c.primary : t.c.secondary }), s: 16, in: .08, out: .05, glow: 1.4, layer: 'over', step(a) { hold(a, !s.dead); a.x = s.x; a.y = s.y; a.h = 14; a.rot += .16; a.lean = .3; puff(s.x, s.y, 14, 0, 0, 5, s.no % 2 ? '#8fd8ff' : '#d9b0ff', .28, .75, 1.1, true); } });
       else if (s.k === 'fang') for (const k of [-1, 1]) actor({ prop: 'fang', pal: palOf(t, { a: '#ff4a5e' }), s: t.r * .85, in: .02, out: .06, rim: '#7cecff', rimA: .7, layer: 'over', step(a) { hold(a, !s.dead); const d = atan2(s.vy, s.vx); a.x = s.x - sin(d) * k * 7; a.y = s.y + cos(d) * k * 7; a.h = 13; a.rot = d - k * .4; } });
+      else SHOT[s.k]?.(s, t);
     });
     if (t.mvBubble > 0 && !props.has(t)) { props.set(t, 1); scene({ dur: 9, step(q) { if (!(alive(t) && t.mvBubble > 0)) { props.delete(t); q.t = 9; } else if (rnd() < .10) bubbles(t.x, t.y - liftOf(t) * UP, 1); }, end() { props.delete(t); }, over(q) { soap(t.x, t.y - liftOf(t) * UP - 3, t.r * 1.78 * (1 + .25 * (1 - clamp(q.t / .12, 0, 1))), 1, 2); } }); }
   }
@@ -341,10 +345,10 @@
   function link(t, x, y, css) { // the chain between the fang and the top that threw it
     const dx = x - t.x, dy = y - t.y, d = hypot(dx, dy), n = max(2, Math.round(d / 9)), a = atan2(dy, dx); if (d < t.r) return; ctx.save(); ctx.translate(0, -5); for (let i = Math.ceil(t.r * .7 / 9); i < n; i++) { const q = i / n, sag = sin(q * PI) * 5 * sin(now() * 30 + i); ctx.save(); ctx.translate(t.x + dx * q - sin(a) * sag, t.y + dy * q + cos(a) * sag); ctx.rotate(a); ctx.lineWidth = i % 2 ? 2.4 : 2.1; ctx.strokeStyle = '#1a1d28'; ctx.beginPath(); ctx.ellipse(0, .8, 6.4, i % 2 ? 1.2 : 3.4, 0, 0, TAU); ctx.stroke(); ctx.strokeStyle = i % 2 ? '#cfd8e6' : '#8d98ab'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(0, 0, 6.2, i % 2 ? 1 : 3.2, 0, 0, TAU); ctx.stroke(); ctx.restore(); } ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = rgba(css, .5); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(x, y); ctx.stroke(); ctx.restore();
   }
-  function floorLayer() { for (const t of tops) { if (!t.mvZones || !alive(t)) continue; things(t); for (const z of t.mvZones) if (FLOOR[z.k]) { ctx.save(); FLOOR[z.k](z, t); ctx.restore(); } if (!solid()) plainFloor(t); } }
+  function floorLayer() { for (const t of tops) { if (!t.mvZones || !alive(t)) continue; things(t); if (UNDER[t.c.shape]) { ctx.save(); UNDER[t.c.shape](t); ctx.restore(); } for (const z of t.mvZones) if (FLOOR[z.k]) { ctx.save(); FLOOR[z.k](z, t); ctx.restore(); } if (!solid()) plainFloor(t); } }
   function overLayer() {
     for (const t of tops) {
-      if (!t.mvZones || !alive(t)) continue; for (const z of t.mvZones) if (OVER[z.k]) { ctx.save(); OVER[z.k](z, t); ctx.restore(); }
+      if (!t.mvZones || !alive(t)) continue; for (const z of t.mvZones) if (OVER[z.k]) { ctx.save(); OVER[z.k](z, t); ctx.restore(); } if (ABOVE[t.c.shape]) { ctx.save(); ABOVE[t.c.shape](t); ctx.restore(); }
       const s = t.mvShots.find(q => q.k === 'fang'); if (s) link(t, s.x, s.y, '#ff4a5e'); else if (busy(t, 'chain') && t.mvPh === 2 && t.mvA === 1 && alive(t.mvFoe)) link(t, t.mvFoe.x, t.mvFoe.y, '#ff4a5e'); if (!solid()) plainOver(t);
     }
   }
@@ -370,13 +374,14 @@
         else if (e.ph === 'go') p?.go?.(t, f); else if (e.ph === 'part') p?.part?.(t, f, e.n); else p?.end?.(t, f, e.ph); return;
       }
       case 'mvHit': return void (P[e.id]?.hit?.(t, f, e));
-      case 'mvLand': front(e.x, e.y, 6, 62, '#ffe9a0', .4, .18, 1); shower(e.x, e.y, 4, 0, TAU, N(14), 60, 220, ['#ffffff', '#ffe27a'], .5, 1.5); flash(e.x, e.y, 46, '#ffe9a0', .2); quake(4); return;
+      case 'trait': return void (TRAIT[e.k]?.(t, f, e, call, throttle));
+      case 'mvLand': if (LAND[e.k]) return void LAND[e.k](t, e); front(e.x, e.y, 6, 62, '#ffe9a0', .4, .18, 1); shower(e.x, e.y, 4, 0, TAU, N(14), 60, 220, ['#ffffff', '#ffe27a'], .5, 1.5); flash(e.x, e.y, 46, '#ffe9a0', .2); quake(4); return;
       case 'mvBlock': { const a = atan2(e.uy, e.ux); if (throttle('block', 600)) call('彈反！', e.x, e.y - 34, '#cfe4ff', 1); slow(80, .06, 200); flash(e.x, e.y, 26, '#8fbfff', .20); front(e.x, e.y, 8, 92, '#a9d0ff', .42, .16, 1, false); shower(e.x, e.y, 11, a, 1.6, N(22), 150, 380, ['#ffffff', '#a9d0ff', '#ffe08a'], .55, 1.4); quake(9); if (solid()) actor({ prop: 'shield', pal: palOf(t), s: t.r * 1.8, dur: .36, in: .01, out: .22, layer: 'over', rim: '#ffffff', rimA: 1, flash: .25, lean: .62, prec: a, rot: a - PI / 2, h: 16, step(z) { const R = t.r * (1.35 + .9 * easeOut(z.age / .10)); z.x = t.x + cos(a) * R; z.y = t.y + sin(a) * R; } }); return; }
       case 'mvBreak': call('破招！', t.x, t.y - t.r * 1.9, '#ff8a9a', 1.2); for (const c of window.ArenaOverlay?.cuts || []) if (c.t === t) c.at = min(c.at, performance.now() - c.dur + 180); slow(130, .05, 280); flash(t.x, t.y, 30, '#ff5b72', .20); front(t.x, t.y, t.r * .6, t.r * 4.4, '#ff8a9a', .5, .16, 1, false); shower(t.x, t.y, 12, atan2(e.uy || 0, e.ux || 1), 1.7, N(24), 120, 330, ['#ffffff', '#ff9aa8', P[e.id]?.css || t.c.primary], .6, 1.6); for (let i = 0; i < N(16); i++) { const a = rnd(TAU); flutter('shard', t.x, t.y, 14, cos(a) * rnd(60, 170), sin(a) * rnd(60, 170), rnd(60, 160), rnd(3, 6), 'rgba(255,170,184,.95)', .9); } quake(10); return;
       case 'mvBump': e.w.shook = now(); shower(e.x, e.y, 9, atan2(e.y - e.w.y, e.x - e.w.x), 1.5, 8, 70, 220, e.k === 'sword' ? ['#ffffff', '#9fe8ff'] : ['#fff0cf', '#ffb055'], .45, 1.4); if (e.k !== 'sword') quake(3); return;
       case 'mvArc': { if (!f) return; const x0 = f.x, y0 = f.y; bolt(f.x, f.y, 12, t.x, t.y, 12, '#c9b4ff', .14, 2, .20); let k = 0; scene({ dur: .34, over(s) { const q = smooth(s.t / s.dur), px = lerp(x0, t.x, q), py = lerp(y0, t.y, q) - 14 * sin(q * PI) - 5; ctx.globalCompositeOperation = 'lighter'; glow(px, py, 11, '#a884ff', .95); glow(px, py, 4.5, '#ffffff', 1); } }); return; }
       case 'mvThrow': front(e.x, e.y, 4, 34, '#ffffff', .26, .2, .9, false); return;
-      case 'mvGone': if (e.w && e.k === 'pillar') { dustRing(e.x, e.y, 8, 90, N(7), '#b9ab98', .32, .7); if (e.broke) rocks(e.x, e.y, 6, .8, PALETTE({ primary: t.c.primary }), 130, 200); } else if (e.z && e.k === 'ice') { for (let i = 0; i < N(10); i++) { const a = rnd(TAU), d = rnd(20, 110); flutter('shard', e.x + cos(a) * d, e.y + sin(a) * d, 6, rnd(-40, 40), rnd(-40, 40), rnd(30, 90), rnd(2, 4), 'rgba(210,246,255,.8)', .8); } } else if (e.s && e.k === 'bubble') { front(e.x, e.y, 10, 44, '#ffd7f1', .3, .12, .9, false); bubbles(e.x, e.y, 3); } else if (e.s && e.k === 'plume') boom(e.x, e.y, 9, '#ff7a2a'); return;
+      case 'mvGone': if (e.w && e.k === 'pillar') { dustRing(e.x, e.y, 8, 90, N(7), '#b9ab98', .32, .7); if (e.broke) rocks(e.x, e.y, 6, .8, PALETTE({ primary: t.c.primary }), 130, 200); } else if (e.z && e.k === 'ice') { for (let i = 0; i < N(10); i++) { const a = rnd(TAU), d = rnd(20, 110); flutter('shard', e.x + cos(a) * d, e.y + sin(a) * d, 6, rnd(-40, 40), rnd(-40, 40), rnd(30, 90), rnd(2, 4), 'rgba(210,246,255,.8)', .8); } } else if (e.s && e.k === 'bubble') { front(e.x, e.y, 10, 44, '#ffd7f1', .3, .12, .9, false); bubbles(e.x, e.y, 3); } else if (e.s && e.k === 'plume') boom(e.x, e.y, 9, '#ff7a2a'); else GONE[e.k]?.(t, e); return;
     }
   }
   // ice that grows at the rim of a frozen floor, built once per sheet
@@ -387,12 +392,14 @@
   // phones without the 3D stage: names and calls only (the shapes come from plainFloor / plainOver)
   function simple(e, call, throttle) {
     const t = e.a; if (!t) return; if (e.type === 'mv') { if (e.ph === 'wind') { call(shownName(e.id, e.copy), t.x, t.y - t.r * 2, e.copy ? '#b18cff' : P[e.id]?.css || t.c.primary, e.big ? 1.2 : .85); if (e.big) slow(220, .4, 200); } }
-    else if (e.type === 'mvBreak') { call('破招！', t.x, t.y - t.r * 2, '#ff8a9a', 1.2); slow(120, .05, 260); quake(10); } else if (e.type === 'mvBlock') { if (throttle('block', 600)) call('彈反！', e.x, e.y - 34, '#cfe4ff', 1); quake(8); } else if (e.type === 'mvHit' && (e.dv || 0) > 70) quake(6); else if (e.type === 'mvLand') quake(4);
+    else if (e.type === 'mvBreak') { call('破招！', t.x, t.y - t.r * 2, '#ff8a9a', 1.2); slow(120, .05, 260); quake(10); } else if (e.type === 'mvBlock') { if (throttle('block', 600)) call('彈反！', e.x, e.y - 34, '#cfe4ff', 1); quake(8); } else if (e.type === 'mvHit' && (e.dv || 0) > 70) quake(6); else if (e.type === 'mvLand') quake(4); else if (e.type === 'trait') TRAIT[e.k]?.plain?.(t, e, call);
   }
   window.ArenaMovesFx = { event, simple, P, cssOf: id => P[id]?.css };
+  window.ArenaMovesFx.kit = { SHOT, LAND, GONE, TRAIT, UNDER, ABOVE, WORN, FLOOR, OVER, get NEED() { return NEED; }, PALE, WATER, FIRE, N, solid, ensure, hold, dead, busy, stand, plant, tint, teamOf, alive, now, dirOf, fast, liftOf, palOf, foeOf, slow, look, quake, jaws, splash, ghost, cracks,
+    gather, streak, nose, rake, flash, rocks, crater, blur, gale, pierce, boom, wings, chainOf, target, lineUp, raise, starburst, link, rings, crown, bubbles };
 
   /* build the props a top's moves will need while the page is idle, before the battle */
   const NEED = { fin: ['fin', 'tooth'], hunt: ['fin', 'tooth'], halo: ['ring3'], stars: ['spear'], rise: ['drake', 'rock'], storm: ['orb'], stalk: ['moon'], frost: ['ice'], fall: ['rock'], plumes: ['plume', 'wing'], rebirth: ['wing'], stomp: ['rock'], maul: ['tooth'], shield: ['shield'], lance: ['lance'], fluke: ['fluke'], pillars: ['pillar', 'rock'], titan: ['rock'], chain: ['fang'], whip: ['slice'], orbit: ['starcore'], twister: ['wing'], axe: ['axe'], prism: ['gem', 'hex'], push: ['yinyang', 'trigrams'], seven: ['sword'], rewind: ['dial', 'hand'], steles: ['stele', 'rock'], brace: ['hex', 'shield'], breathe: ['ring3'], rekindle: ['ring3'], pulse: ['hex'], drop: ['rock'] };
-  window.ArenaMovesFx.needs = c => { const s = MV.setOf(c); return [...(NEED[s.quick] || []), ...(NEED[s.big] || [])]; };
+  window.ArenaMovesFx.needs = c => { const s = MV.setOf(c); return [...(NEED[s.quick] || []), ...(NEED[s.big] || []), ...(WORN[c.shape] || [])]; };
   document.documentElement.dataset.movesFx = 'v9';
 })();

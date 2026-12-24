@@ -144,6 +144,8 @@
    this.chronoState='stop';
    this.chronoTimer=baseDuration;
    this.chronoFrozenCount=count;
+   /* two against two: the top it was aiming at may have been swapped out during the charge */
+   if(!this.chronoTarget)this.chronoTarget=tops.find(target=>target.timeFrozenBy===this);
    this.chronoOrbitAngle=Math.atan2(this.y-this.chronoTarget.y,this.x-this.chronoTarget.x);
    this.omega*=.972;this.spin=this.omega;
    this.tiltVel+=.025;

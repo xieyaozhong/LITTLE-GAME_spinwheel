@@ -117,6 +117,7 @@
   const PART = { whip: ['crack', .62, 1], fall: ['boom', .95, .9], drop: ['boom', .95, .95], fluke: ['splash', 1, .75], stomp: ['boom', .5, 1.15], tramp: ['boom', .5, 1.2], seven: ['blade', .7, .7], steles: ['boom', .9, .8], rewind: ['bell', .42, 1.2], pulse: ['boom', .4, 1.4], fin: ['whip', .4, 1], hunt: ['splash', .42, 1.1], frost: ['whip', .45, .85], gust: ['whip', .36, 1.2], stalk: ['whip', .45, .9], lap: ['gale', .5, 1.3], mirage: ['whip', .5, .8], triple: ['whip', .5, 1] };
   const STRIKE = { bite: ['heavy', .45, .8], ring: ['bell', .28, 1.6], spear: ['bell', .34, 1.2], pierce: ['heavy', .5, .9], claw: ['blade', .5, 1.1], lift: ['whip', .5, .8], slam: ['boom', .7, 1], bolt: ['thunder', .5, 1.2], ember: ['flame', .4, 1.2], plume: ['flame', .4, 1.4], fire: ['flame', .45, 1], quake: ['thump', .6, .8], throw: ['whip', .4, .9], wave: ['splash', .6, 1], slap: ['splash', .8, .8], erupt: ['stone', .6, .8], pillar: ['stone', .5, .9], sword: ['blade', .4, .9], stele: ['stone', .8, .6], hook: ['chain', .5, 1.1], fang: ['blade', .5, .8], star: ['chime', .26, 1.7], fling: ['whip', .5, .7], prism: ['zap', .3, 1.4], catch: ['pop', .5, .7], pop: ['pop', .9, 1], axe: ['heavy', .5, .75], beam: ['zap', .26, 1.5], flow: ['gong', .4, 1.2], cross: ['chime', .4, .8], topple: ['stone', .8, .6], pulse: ['thump', .5, 1], time: ['tock', .4, 1.2] };
   const THROW = { plume: ['whip', .24, 1.3], fang: ['chain', .4, 1.2], bubble: ['pop', .32, .6], axe: ['whip', .5, .6], star: ['chime', .18, 1.6] }, BUILD = { pillar: ['stone', .5, .8], sword: ['blade', .34, 1.1], stele: ['stone', .75, .6] };
+  const TRAIT = {}, ZONE = {}, LANDS = {};                                                              // what a trait does, what is laid on the floor, what comes down (filled by later files)
   const say = (s, pan, k = 1, gap = 0) => { if (s) play(s[0], { gain: s[1] * k, rate: s[2] * rr(.96, 1.05), pan, gap }); };
   function event(e) {
     if (!on || !ac) return; const a = e.a, pan = panOf(e.x ?? a?.x ?? W / 2), m = a?.mass || 1.5;
@@ -127,12 +128,14 @@
       case 'wall': { const k = clamp((e.power || 0) / 260, .1, 1.2); play('wall', { gain: .22 + .6 * k, rate: deep(m) * rr(.96, 1.04), pan, low: 1200 + 9000 * k }); play(matOf(a), { gain: .3 * k, rate: deep(m) * .9, pan, low: 7000 }); if (k > .5) play('thump', { gain: .55 * k, rate: 1.05, pan }); break; }
       case 'rimSave': play('wall', { gain: .7, rate: .86, pan }); play('thump', { gain: .6, pan }); break;
       case 'ridge': play('ridge', { gain: clamp((e.power || 0) / 260, .06, .5), rate: deep(m) * rr(.9, 1.1), pan, gap: .05 }); break;
-      case 'mv': if (e.ph === 'wind') { if (e.big) play('rise', { gain: .26, rate: 1.45 * rr(.97, 1.04), pan }); say(CALL[e.id], pan); } else if (e.ph === 'go') say(GO[e.id], pan); else if (e.ph === 'part') say(PART[e.id], pan); break;
+      case 'mv': if (e.ph === 'wind') { if (e.big) play('rise', { gain: .26, rate: 1.45 * rr(.97, 1.04), pan }); say(CALL[e.id], pan); } else if (e.ph === 'go') say(GO[e.id], pan); else if (e.ph === 'part') { const p = PART[e.id]; say(typeof p === 'function' ? p(e) : p, pan); } break;
       case 'mvHit': say(STRIKE[e.k], pan, clamp((e.dv || 60) / 110, .55, 1.25), .03); break;
       case 'mvShot': say(THROW[e.k], pan, 1, .04); break;
       case 'mvThrow': play('whip', { gain: .26, rate: 1.7 * rr(.95, 1.05), pan }); break;
       case 'mvWall': say(BUILD[e.k], panOf(e.w?.x ?? a?.x ?? W / 2), 1, .05); break;
-      case 'mvLand': play('bell', { gain: .26, rate: 1.4 * rr(.97, 1.05), pan }); play('land', { gain: .5, rate: 1.1, pan }); break;
+      case 'trait': { const s = TRAIT[e.k]; if (s) say(typeof s === 'function' ? s(e) : s, pan, 1, .03); break; }
+      case 'mvZone': say(ZONE[e.k], pan, 1, .05); break;
+      case 'mvLand': if (LANDS[e.k]) { say(LANDS[e.k], pan, 1, .02); break; } play('bell', { gain: .26, rate: 1.4 * rr(.97, 1.05), pan }); play('land', { gain: .5, rate: 1.1, pan }); break;
       case 'mvArc': play('zap', { gain: .30, rate: rr(.95, 1.3), pan, gap: .05 }); break;
       case 'mvBump': play(e.k === 'sword' ? 'metal' : 'stone', { gain: .34, rate: rr(.9, 1.1), pan, gap: .05 }); break;
       case 'mvBlock': play('heavy', { gain: .55, rate: 1.1 * rr(.97, 1.03), pan }); play('bell', { gain: .32, rate: 1.9, pan }); play('thump', { gain: .6, pan }); break;
@@ -187,5 +190,5 @@
   for (const n of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) window.addEventListener(n, wake, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend().catch(() => { }); else if (on) ac.resume().catch(() => { }); });
 
-  window.ArenaSound = { frame, play, set, get on() { return on; }, get ready() { return !todo.length; }, recipes: Object.keys(RECIPES), bake, _bank: bank, _make: make, SR };
+  window.ArenaSound = { frame, play, set, get on() { return on; }, get ready() { return !todo.length; }, recipes: Object.keys(RECIPES), tables: { CALL, GO, PART, STRIKE, THROW, BUILD, TRAIT, ZONE, LANDS }, tools: { mode, hiss, fall, gust, clack, vary, STEEL, BELL, SR, q: () => q() }, add(name, recipe) { RECIPES[name] = recipe; if (!todo.includes(name)) todo.push(name); }, bake, _bank: bank, _make: make, SR };
 })();

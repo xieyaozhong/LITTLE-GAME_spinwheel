@@ -36,7 +36,7 @@
       <div class="result-actions"><button type="button" class="result-again">再戰一場</button><button type="button" class="result-change">換陀螺</button><button type="button" class="result-match" hidden>找真人</button></div>
     </div>`;
   document.body.appendChild(screen);
-  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=5'; document.head.appendChild(style);
+  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=6'; document.head.appendChild(style);
 
   /* ---------- switching ---------- */
   function setPhase(p) {
@@ -143,6 +143,7 @@
     const card = screen.querySelector('.result-card');
     const winSide = r.won >= 0 ? r.sides[r.won] : null, col = winSide?.c?.primary || '#ffd277';
     card.style.setProperty('--win', col);
+    card.style.setProperty('--team', r.won === 0 ? '#5fd4ff' : r.won === 1 ? '#ff7896' : '#ffd277');   // the side's colour: a red top may well play for blue
     const team = r.won === 0 ? '藍方' : r.won === 1 ? '紅方' : '';
     const role = A()?.role?.(), mine = role === 'guest' ? 1 : role === 'host' ? 0 : window.ArenaCPU?.active ? 0 : -1;
     const verdict = r.won < 0 ? '平手' : mine < 0 ? `${team}勝利` : r.won === mine ? '你贏了！' : '你輸了';

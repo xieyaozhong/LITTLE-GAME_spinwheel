@@ -45,7 +45,7 @@
   function define(name, half, build, paint) { makers[name] = { half, build, paint }; }
   function model(name) {
     let m = forged.get(name); if (m && m.alive()) return m; const d = makers[name]; if (!d || !A3 || !A3.boot()) return null;
-    const F = new K3.Forge(); d.build(F); let P = null; if (d.paint) { P = new K3.Painter(512); d.paint(P); } const gen = A3.state.gl; m = { ...A3.upload({ mesh: F.finish(), painter: P }), half: d.half, alive: () => A3.ok && gen === A3.state.gl && !m.dead }; forged.set(name, m); return m;
+    const F = new K3.Forge(); try { d.build(F); } catch (e) { delete makers[name]; console.error(name, e); return null; } let P = null; if (d.paint) { P = new K3.Painter(512); d.paint(P); } const gen = A3.state.gl; m = { ...A3.upload({ mesh: F.finish(), painter: P }), half: d.half, alive: () => A3.ok && gen === A3.state.gl && !m.dead }; forged.set(name, m); return m;
   }
   document.addEventListener('visibilitychange', () => { if (!A3?.ok) forged.clear(); });
   const PALETTE = (c = {}) => [c.metal || '#d6e6f5', c.primary || '#7fdcff', c.secondary || '#4a6cff', c.accent || '#ffffff', c.dark || '#141b2a', c.a || c.primary || '#9fe6ff', c.b || c.secondary || '#3b2f86', typeof c.white === 'string' ? c.white : '#f6f8fb'];

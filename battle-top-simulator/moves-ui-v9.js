@@ -1,5 +1,5 @@
 /* Moves UI V9 — what a top can do, shown where the player looks for it.
-   - While picking: a box in each panel names the 戰技 and the 絕招 of the chosen top and says what they do. For a custom
+   - While picking: a box in each panel names the 特性 (if it has one), the 戰技 and the 絕招 of the chosen top and says what they do. For a custom
      top the moves follow its two highest numbers, so the box changes while the sliders are moved.
    - While fighting: a thin 氣 line under each energy bar, and under the arena one card per move: a 戰技 card fills as it
      cools down, an 絕招 card fills with 氣, and the card of a running move lights up. A broken move shakes its card.
@@ -13,6 +13,7 @@
 .mv-line{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;align-items:start;margin-top:8px}
 .mv-line>i{margin-top:1px;padding:3px 7px;border-radius:7px;border:1px solid #5fd4ff55;background:#5fd4ff1f;color:#a9e9ff;font-size:10px;font-style:normal;font-weight:900;letter-spacing:.08em;white-space:nowrap}
 .mv-line.ult>i{border-color:#ffd27766;background:#ffd27724;color:#ffe3a6}
+.mv-line.own>i{border-color:#7dffc066;background:#7dffc01f;color:#a8ffd8}
 .mv-line b{display:block;font-size:14px;line-height:1.35;color:#f6f8ff}
 .mv-line p{margin:2px 0 0;font-size:12px;line-height:1.5;color:#aab7ce}
 .qi{height:3px;margin-top:3px;border-radius:9px;overflow:hidden;background:#ffffff12}
@@ -41,10 +42,11 @@ body.phase-battle .mv-hud{display:grid;grid-template-columns:minmax(0,1fr) minma
 
   /* ---------- picking: the box in the panel ---------- */
   const line = (id, note = '') => { const m = MV.M[id]; return m ? `<div class="mv-line${m.big ? ' ult' : ''}"><i>${m.big ? '絕招' : '戰技'}</i><div><b>${esc(m.name)}</b><p>${note}${esc(m.text)}</p></div></div>` : ''; };
+  const own = c => { const t = MV.TRAITS?.[c.shape]; return t ? `<div class="mv-line own"><i>特性</i><div><b>${esc(t.name)}</b><p>${esc(t.text)}</p></div></div>` : ''; };
   function describe(id) {
-    const c = cfg[id], host = q('#' + id); if (!c || !host || !host.firstElementChild) return; const s = MV.setOf(c), key = `${s.quick}|${s.big}`, old = q('.mv-box', host); if (old && old.dataset.key === key) return;
+    const c = cfg[id], host = q('#' + id); if (!c || !host || !host.firstElementChild) return; const s = MV.setOf(c), key = `${s.quick}|${s.big}|${MV.TRAITS?.[c.shape]?.name || ''}`, old = q('.mv-box', host); if (old && old.dataset.key === key) return;
     const el = old || document.createElement('div'), free = !!MV.M[s.quick]?.like || !!MV.M[s.big]?.like || /^(thrust|brace|breathe|tramp|veer|triple|pulse|rekindle|drop|drive)$/.test(s.quick); el.className = 'combo-box mv-box'; el.dataset.key = key;
-    el.innerHTML = `<strong>招式</strong>${line(s.quick)}${line(s.big)}${s.big === 'orbit' ? line('pincer') : ''}<small>${s.quick ? '戰技每隔幾秒會看準時機自動出手。' : ''}絕招要先集滿「氣」：時間和交鋒都會累積；蓄力時被重擊就會「破招」。${free ? '戰技跟著最高的數值改變，絕招跟著第二高的。' : ''}</small>`;
+    el.innerHTML = `<strong>${own(c) ? '特性與招式' : '招式'}</strong>${own(c)}${line(s.quick)}${line(s.big)}${s.big === 'orbit' ? line('pincer') : ''}<small>${s.quick ? '戰技每隔幾秒會看準時機自動出手。' : ''}絕招要先集滿「氣」：時間和交鋒都會累積；蓄力時被重擊就會「破招」。${free ? '戰技跟著最高的數值改變，絕招跟著第二高的。' : ''}</small>`;
     if (!old) { const first = q('.combo-box', host); if (first) first.insertAdjacentElement('afterend', el); else host.appendChild(el); }
   }
   const safe = id => { try { describe(id); } catch (e) { console.error(e); } };

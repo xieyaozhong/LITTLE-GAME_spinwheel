@@ -251,12 +251,13 @@
           fx({ type: 'ridge', a: this, x: this.x, y: this.y, ux: nx, uy: ny, power: outward, over: 1 });
         } else {
           this.x = cx + nx * (innerR - 9); this.y = cy + ny * (innerR - 9);
-          const e = clamp(this.tip.bounce + .08 * this.c.d / 100, .48, .72), back = -Math.max(42, outward * e);
+          const e = clamp(this.tip.bounce + .08 * this.c.d / 100, .48, .72), back = -Math.max(42, outward * e), vx0 = this.vx, vy0 = this.vy;
           const vt = (this.vx * tx + this.vy * ty) * .93 - (this.omega < 0 ? -1 : 1) * Math.min(16, outward * .08);
           this.vx = tx * vt + nx * back; this.vy = ty * vt + ny * back;
           this.omega *= TUNE.rimWear; this.spin = this.omega; this.rimCooldown = .085;
           leanKick(this, nx, ny, (outward - back) * .35);
           fx({ type: 'ridge', a: this, x: this.x, y: this.y, ux: nx, uy: ny, power: outward, over: 0 });
+          window.arenaRidgeMet?.(this, nx, ny, outward, vx0, vy0);
         }
       }
       if (this.zone === 'outer') {
@@ -274,7 +275,7 @@
           return;
         }
         this.x = cx + nx * (outerR - rw - 1.5); this.y = cy + ny * (outerR - rw - 1.5);
-        const w = this.omega, sg = w < 0 ? -1 : 1, mat = PW.sh.mat;
+        const w = this.omega, sg = w < 0 ? -1 : 1, mat = PW.sh.mat, vx0 = this.vx, vy0 = this.vy;
         // a blade face sweeping into the wall pushes the top off it; the wall's grip throws it along
         const kick = Math.min(80, Math.max(0, -PW.s * sg) * Math.abs(w) * rw * TUNE.wallKick);
         const e = clamp(.40 + mat.e * .32, .46, .64), back = -Math.max(60, outward * e + kick);
@@ -286,6 +287,7 @@
         this.lift *= .55; this.rimCooldown = .10; this.ctRide = 0; hop(this, (outward - back) * TUNE.hop.wall + 30);
         leanKick(this, -nx, -ny, outward - back);
         fx({ type: 'wall', a: this, x: cx + nx * outerR, y: cy + ny * outerR, ux: nx, uy: ny, power: outward + kick, spin: sg, mat: PW.sh.matName });
+        window.arenaWallMet?.(this, nx, ny, outward, vx0, vy0);
       }
     }
   };

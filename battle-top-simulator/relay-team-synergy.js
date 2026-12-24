@@ -423,6 +423,6 @@
 
   inferBuilder(0);inferBuilder(1);
   if($q('#relayBattleMode')?.value==='relay'){applyBuilder(0,true);applyBuilder(1,true)}else renderAllBuilders();
-  window.__relayTeamSynergy={definitions:CORE_DEFS,builders,active:activeBonds,bondForTeam,ordinaryKeys};
+  window.__relayTeamSynergy={definitions:CORE_DEFS,variants:VARIANTS,builders,active:activeBonds,bondForTeam,ordinaryKeys};
   document.documentElement.dataset.relayTeamSynergy='v2';
 })();

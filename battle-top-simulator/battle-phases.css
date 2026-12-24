@@ -68,10 +68,10 @@ body.phase-result .arena{filter:saturate(.6) brightness(.6)}
 .result-kicker{font-size:11px;font-weight:900;letter-spacing:.3em;color:#93a5c4}
 .result-portraits{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 2px}
 .result-portraits canvas{width:112px;height:112px;border-radius:50%;background:#060b16;border:2px solid #ffffff18}
-.result-portraits canvas.win{border-color:var(--win);box-shadow:0 0 0 4px color-mix(in srgb,var(--win) 25%,transparent),0 10px 30px color-mix(in srgb,var(--win) 35%,transparent)}
+.result-portraits canvas.win{border-color:var(--team,var(--win));box-shadow:0 0 0 4px color-mix(in srgb,var(--win) 25%,transparent),0 10px 30px color-mix(in srgb,var(--win) 35%,transparent)}
 .result-vs{font-weight:900;color:#ffffff66;font-size:13px;letter-spacing:.1em}
 .result-winner b{display:block;font-size:30px;letter-spacing:.08em;color:#fff;text-shadow:0 0 24px color-mix(in srgb,var(--win) 70%,transparent)}
-.result-winner span{display:block;margin-top:2px;color:var(--win);font-weight:800;font-size:14px}
+.result-winner span{display:block;margin-top:2px;color:var(--team,var(--win));font-weight:800;font-size:14px}
 .result-how{margin-top:4px;color:#b9c6dd;font-size:13px}
 .result-score{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0 12px}
 .result-score span{display:flex;align-items:center;gap:8px}

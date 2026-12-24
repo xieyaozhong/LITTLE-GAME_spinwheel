@@ -30,12 +30,13 @@
     timeLimit: 150,      // s: after this the spin that is left decides
     // how well each design's flywheel is balanced (its share of the lost spin), found by letting all tops play each other thousands of times
     trim: {
-      wooden: .795, whale: .807, enchantressSiren: .888, mirageChameleon: .890, sevenfoldSword: .904,
-      taijiMysticWheel: .916, skyPouncer: .929, chronoClock: .948, golem: .960, mail: .957, dragoon: .985,
-      bloodrageBerserker: .985, rod: .995, meteor: 1.024, omniObserver: 1.007, wolf: 1.083, dran: 1.106,
-      shark: 1.098, twinNova: 1.157, tyranno: 1.136, phoenix: 1.155, pegasus: 1.182, breaker: 1.246,
-      worldpressColossus: .480                                             // stands alone against two
-    }
+      wooden: .786, whale: .823, enchantressSiren: .850, mirageChameleon: .862, sevenfoldSword: .883, chronoClock: .899,
+      taijiMysticWheel: .900, skyPouncer: .924, golem: .927, mail: .940, dragoon: .960, omniObserver: .967,
+      bloodrageBerserker: .994, rod: .995, meteor: 1.002, shark: 1.061, tyranno: 1.068, wolf: 1.069,
+      dran: 1.101, phoenix: 1.136, pegasus: 1.153, twinNova: 1.200, breaker: 1.218, twinNovaChild: 1.060,
+      worldpressColossus: .340                                             // stands alone against two
+    },
+    plate: { worldpressColossus: .67 }                                     // share of the burst damage from hits that counts (two rivals wear at it, one after the other)
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -76,7 +77,7 @@
   window.arenaBurstGain = (t, g) => {
     if (!(g > 0)) return g;
     const y = youth(t), k = TUNE.burstEarly + (TUNE.burstLate - TUNE.burstEarly) * (1 - y);
-    return Math.min(prevBurstGain(t, g) * k, TUNE.burstHitCap);
+    return Math.min(prevBurstGain(t, g) * k, TUNE.burstHitCap) * (TUNE.plate[t.c?.shape] || 1);
   };
 
   // a clean hit wears the target's spin down a little (attack stat of the striker)
