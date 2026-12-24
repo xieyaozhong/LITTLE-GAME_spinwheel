@@ -3,6 +3,7 @@
      balance tops do it less, defence and stamina tops mostly hold the centre.
    - Opposite spins: blades roll past each other and the faster top's spin bleeds into the slower one.
    - Same spins: blades meet head-on, so they kick apart harder and both lose a little spin.
+   - Charging: when nothing has happened for a while both tops seek each other harder, then lock on and charge.
    - Grinding: tops that stay pressed together scrape, spiral around each other and wear down.
    - Knockback: the first frame of a hit adds a push scaled by the hitter's attack and the target's defence.
    Everything here is physics that runs inside the fixed 120 Hz step, uses only deterministic maths, and
@@ -13,6 +14,8 @@
     homing: 64,            // px/s² at full aggression
     lunge: 215,            // px/s added by a lunge at full aggression
     lungeCooldown: [1.4, 2.2],
+    restless: { from: 2.4, over: 3, k: 2.2 },   // seconds without a clash until both tops start to seek each other harder, and how much harder
+    duel: { after: 5, time: 1.1, speed: [105, 85], pull: 6, again: 2.5, room: 42, back: 420 },   // still nothing? Both lock on and charge: base speed + the share their spin gives; too close: back off for a run-up first
     stealRate: .010,       // share of the spin gap moved per contact step (opposite spins)
     stealImpact: .00009,
     sameSpinPush: .0085,   // extra separation per unit of combined rim speed (same spins)
@@ -48,7 +51,7 @@
       super(index, data);
       this.ixLungeCd = .6 + rnd(0, .8);
       this.ixLunge = 0;
-      this.ixContactWith = null; this.ixContactFrames = 0;
+      this.ixContactWith = null; this.ixContactFrames = 0; this.ixQuiet = 0; this.ixDuel = 0;
       this.ixGrind = 0; this.ixSteal = 0; this.ixHitFlash = 0;
       // battle stats for the results screen (counted here so every phone shows the same numbers)
       this.ixStats = { clashes: 0, heavy: 0, maxImpact: 0, stolen: 0, lostSpin: 0, lunges: 0, grind: 0, peakBurst: 0, dealt: 0 };
@@ -62,13 +65,15 @@
       return a;
     }
     ixEngage(dt, foe) {
-      this.ixLungeCd = Math.max(0, this.ixLungeCd - dt);
+      this.ixQuiet += dt; const R = TUNE.restless, q = clamp((this.ixQuiet - R.from) / R.over, 0, 1), eager = 1 + R.k * q * q * (3 - 2 * q);
+      this.ixLungeCd = Math.max(0, this.ixLungeCd - dt * eager);
       this.ixLunge = Math.max(0, this.ixLunge - dt * 2.6);
       this.ixHitFlash = Math.max(0, this.ixHitFlash - dt * 3.2);
       this.ixGrind = Math.max(0, this.ixGrind - dt * 2.2);
       this.ixSteal = Math.max(0, this.ixSteal - dt * 1.8);
-      if (!alive(this) || !alive(foe) || busy(this) || foe.phaseInvisible || foe.skyJumpGhost) return;
+      if (!alive(this) || !alive(foe) || busy(this) || foe.phaseInvisible || foe.skyJumpGhost) { this.ixDuel = 0; return; }
       if (teamOf(foe) === teamOf(this)) return;
+      if (this.ixCharge(dt, foe)) return;
       const aggr = this.ixAggression(); if (aggr < .02) return;
       const speed = mag(this.vx, this.vy);
       const dx = foe.x - this.x, dy = foe.y - this.y, d = mag(dx, dy) || 1;
@@ -78,7 +83,7 @@
       // steady homing, strongest at middle distance so tops do not glue together
       const near = clamp((d - (this.r + foe.r)) / (this.r * 2.5), 0, 1);
       const agile = this.wtAgile || 1;                                       // a heavy top is slow to turn on its rival
-      const homing = TUNE.homing * aggr * near * agile * (1 - (this.ixSteering || 0) * .8);
+      const homing = TUNE.homing * aggr * near * agile * eager * (1 - (this.ixSteering || 0) * .8);
       this.vx += ux * homing * dt; this.vy += uy * homing * dt;
       // lunge when lined up and in range
       if (this.ixLungeCd <= 0 && d > this.r + foe.r + 4 && d < innerR * 1.15) {
@@ -92,6 +97,23 @@
           fx({ type: 'lunge', a: this, x: this.x, y: this.y, ux, uy, power: aggr });
         }
       }
+    }
+    /* Two tops can circle each other for a long time without ever meeting. After a while both lock on and charge. */
+    ixCharge(dt, foe) {
+      const U = TUNE.duel;
+      if (!(this.ixDuel > 0)) {
+        if (this.ixQuiet < U.after || (foe.ixQuiet || 0) < U.after - .5 || busy(foe) || this.ctRide > 0 || foe.ctRide > 0) return false;
+        const gx = foe.x - this.x, gy = foe.y - this.y, g = mag(gx, gy) || 1;
+        if (!(foe.ixDuel > 0) && g - this.r - foe.r < U.room) { this.vx -= gx / g * U.back * dt; this.vy -= gy / g * U.back * dt; return true; }
+        if (!(foe.ixDuel > 0)) fx({ type: 'duel', a: this, b: foe, x: this.x + gx / 2, y: this.y + gy / 2, ux: gx / g, uy: gy / g });
+        this.ixDuel = U.time; this.ixLunge = 1; fx({ type: 'lunge', a: this, x: this.x, y: this.y, ux: gx / g, uy: gy / g, power: 1 });
+      }
+      this.ixDuel -= dt;
+      const dx = foe.x - this.x, dy = foe.y - this.y, d = mag(dx, dy) || 1, lead = clamp(d / 420, 0, .3), tx = dx + (foe.vx || 0) * lead, ty = dy + (foe.vy || 0) * lead, td = mag(tx, ty) || 1;
+      const go = U.speed[0] + U.speed[1] * clamp((this.energy || 0) / 100, 0, 1), k = Math.min(1, U.pull * dt);
+      this.vx += (tx / td * go - this.vx) * k; this.vy += (ty / td * go - this.vy) * k;
+      if (this.ixDuel <= 0) this.ixQuiet = U.after - U.again;                 // missed: try again a little later
+      return true;
     }
     ixSteerNow(dt) {
       // a finger drag (or the friend's, online) nudges the top; it costs a little spin
@@ -200,7 +222,7 @@
       return;
     }
     const frames = a.ixContactWith === b ? a.ixContactFrames + 1 : 1;
-    a.ixContactWith = b; b.ixContactWith = a; a.ixContactFrames = b.ixContactFrames = frames;
+    a.ixContactWith = b; b.ixContactWith = a; a.ixContactFrames = b.ixContactFrames = frames; a.ixQuiet = b.ixQuiet = a.ixDuel = b.ixDuel = 0;
     const impact = Math.max(0, -vn0);
     if (frames === 1 && impact > 40) {
       const dv = knockback(a, b, ux, uy, impact);

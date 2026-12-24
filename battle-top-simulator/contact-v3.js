@@ -25,7 +25,7 @@
     under: .55,            // lift from getting a blade under the other top
     wallGrip: .11, wallSpin: .4, wallKick: .10, rimWear: .99,
     scrapeDrag: 4.5, scrapeKick: 95, scrapeBounce: 14,
-    fatigue: { from: 24, per: .055, max: 2.6 },   // tips wear smooth: long stand-offs run down faster
+    fatigue: { from: 36, per: .055, max: 2.6 },   // tips wear smooth: long stand-offs run down faster
     weight: { mid: 84, spread: .024, min: .8, max: 2.2, agile: .55 },            // mass doubles over about 29 points of weight
     hop: { per: .86, from: 48, max: 236, under: .5, g: 1300, bounce: .30, brake: .0010, brakeMax: .20, shake: .0040, wall: .30, over: .42, clear: 7, pass: 30, bounceMax: 92 },
     drop: { h: 150, v: 500, soft: .35 },                                           // every top is launched from above and slams into the bowl

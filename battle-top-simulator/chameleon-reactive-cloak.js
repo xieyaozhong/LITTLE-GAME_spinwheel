@@ -43,7 +43,7 @@
     if(beforeA)a.tryReactiveCloak?.(beforeA);if(beforeB)b.tryReactiveCloak?.(beforeB);
   };
   if(metaPresets.mirageChameleon)metaPresets.mirageChameleon.rank='相位隱形・受擊折光';
-  function describe(id){const box=document.querySelector('#'+id+' .phase-cloak-ability');if(!box||!cfg[id]?.phaseCloak)return;box.innerHTML='<strong>幻霧折光</strong>不定期進入相位隱形；受到敵方攻擊後，另有 28% 機率短暫隱形 0.42–0.68 秒。受擊隱形有獨立冷卻。<div class="combo-tags"><span>相位迴避</span><span>受擊折光</span></div>'}
+  function describe(id){const box=document.querySelector('#'+id+' .phase-cloak-ability');if(!box||!cfg[id]?.phaseCloak)return;box.innerHTML='<strong>幻霧折光</strong>不定期進入相位隱形；受到敵方攻擊後，另有 28% 機率短暫隱形 0.42–0.68 秒。受擊隱形有獨立冷卻。隱形時懸浮滑行，幾乎不掉轉速。<div class="combo-tags"><span>相位迴避</span><span>受擊折光</span><span>懸浮省力</span></div>'}
   const priorPanel=renderPanel;renderPanel=function(id){priorPanel(id);describe(id)};describe('p1');describe('p2');
   document.documentElement.dataset.chameleonReactiveCloak='v1';
 })();

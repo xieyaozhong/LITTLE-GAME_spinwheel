@@ -10,19 +10,33 @@
    Tops in relay battles get their own guard when they enter. */
 (() => {
   const TUNE = {
-    guardTime: 14,       // s: how long the opening protection takes to wear off
+    guardTime: 26,       // s: how long the opening protection takes to wear off
     ringGuard: 2.1,      // escape speed multiplier for a brand new top
     spinGuard: .32,      // extra escape speed at full spin (gyroscopic stability)
-    lateWall: 1.17,      // escape speed multiplier after the guard (blades reach further than the old circles did)
+    lateWall: 1.18,      // escape speed multiplier after the guard (blades reach further than the old circles did)
     burstEarly: .2,      // burst damage multiplier for a brand new top
-    burstLate: .75,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
+    burstLate: .50,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
     burstHitCap: 36,     // most burst damage one contact can do
-    hitDrain: .030,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
+    hitDrain: .022,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
     hitDrainCap: 3.8,    // at most this much spin per hit
     clashRefund: .68,    // share of the spin a collision costs that a young top keeps (fades to 40 % of this)
-    attackRefund: .38,   // attack-type blades are built for contact: they keep this much more
+    attackRefund: .30,   // attack-type blades are built for contact: they keep this much more
     refundCap: .9,
-    dashKeep: .94        // spin kept by an X Dash (was .855)
+    dashKeep: .94,       // spin kept by an X Dash (was .855)
+    flywheel: .65,       // heavier flywheels: only this share of every change of spin counts, so battles last longer
+    cloakLoss: .1,       // the same share while the chameleon is out of phase (it floats, nothing rubs)
+    formStrike: .45,     // the observer's three attack forms are built for contact like attack blades (0 … 1)
+    formGuard: .3,       // its armour form keeps this much more of the spin a contact costs
+    timeLimit: 150,      // s: after this the spin that is left decides
+    // how well each design's flywheel is balanced (its share of the lost spin), found by letting all tops play each other thousands of times
+    trim: {
+      wooden: .856, whale: .868, twinNova: .901, skyPouncer: .934, shark: .936, dragoon: .949,
+      enchantressSiren: .960, mail: .965, mirageChameleon: .970, golem: .972, chronoClock: .974,
+      taijiMysticWheel: .980, rod: .983, sevenfoldSword: .984, meteor: 1.009, bloodrageBerserker: 1.022,
+      wolf: 1.025, omniObserver: 1.032, dran: 1.077, pegasus: 1.104, tyranno: 1.114, phoenix: 1.143,
+      breaker: 1.339,
+      worldpressColossus: .48                                              // stands alone against two
+    }
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -39,7 +53,15 @@
   const youth = t => 1 - smooth((t.bbAge || 0) / TUNE.guardTime);        // 1 at launch → 0 after guardTime
   const spinShare = t => clamp((t.energy || 0) / 100, 0, 1);
   // how much a top lives off its hits: attack blades, and other tops standing on an aggressive tip
-  const striker = t => t.splitPart ? .3 : t.c?.type === 'attack' ? 1 : clamp(((t.tip?.rail || 0) - .8) / .28, 0, 1) * .85;
+  const striker = t => t.splitPart ? .3 : t.c?.type === 'attack' ? 1 : Math.max(clamp(((t.tip?.rail || 0) - .8) / .28, 0, 1) * .85, t.morphMode && t.morphMode !== 'scan' && t.morphMode !== 'aegis' ? TUNE.formStrike : 0);
+  // the end of a step: all that rubbed, hit or drained the spin counts by the flywheel's share (gains too, so nothing is won for free)
+  /* custom tops keep the level they always had: modest sliders get a better flywheel, maxed-out ones a plainer one */
+  const trimOf = c => TUNE.trim[c?.shape] || (c?.shape === 'balanced' ? .89 + .13 * smooth(((c.a + c.d + c.s + c.w + c.b) / 5 - 80) / 10) : 1);
+  const settle = (t, w0) => {
+    const w1 = t.omega || 0; if (w1 === w0 || !(w0 * w1 > 0)) return;
+    const lost = Math.abs(w1) < Math.abs(w0);
+    t.omega = w0 + (w1 - w0) * TUNE.flywheel * (t.phaseInvisible ? TUNE.cloakLoss : 1) * (lost ? trimOf(t.c) : 1); t.spin = t.omega;
+  };
 
   window.arenaRingGuard = (t, barrier0, kinetic, opening) => {
     const y = youth(t);
@@ -68,7 +90,7 @@
     const refund = (t, w0) => {
       const w1 = t.omega || 0;
       if (!w0 || Math.sign(w1) !== Math.sign(w0) || Math.abs(w1) >= Math.abs(w0)) return;
-      const k = Math.min(TUNE.refundCap, TUNE.clashRefund * (.4 + .6 * youth(t)) * (t.splitPart ? .6 : 1) + TUNE.attackRefund * striker(t));
+      const k = Math.min(TUNE.refundCap, TUNE.clashRefund * (.4 + .6 * youth(t)) * (t.splitPart ? .6 : 1) + TUNE.attackRefund * striker(t) + (t.morphMode === 'aegis' ? TUNE.formGuard : 0));
       t.omega = w1 + Math.sign(w0) * (Math.abs(w0) - Math.abs(w1)) * k; t.spin = t.omega;
     };
     refund(a, wa); refund(b, wb);
@@ -85,6 +107,6 @@
     hit(a, b, ia / (ia + ib)); hit(b, a, ib / (ia + ib));
   };
 
-  window.ArenaBalance = { TUNE, youth, striker };
+  window.ArenaBalance = { TUNE, youth, striker, settle };
   document.documentElement.dataset.arenaBalance = 'v1';
 })();

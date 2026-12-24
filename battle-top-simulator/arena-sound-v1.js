@@ -109,6 +109,7 @@
       case 'dash': play('dash', { gain: .5, rate: rr(.95, 1.06) * deep(m), pan }); break;
       case 'dashEnd': play('whip', { gain: .5, rate: rr(1, 1.15), pan }); break;
       case 'lunge': play('whip', { gain: .10 + .16 * (e.power || 0), rate: rr(1.1, 1.35) * deep(m), pan, gap: .12 }); break;
+      case 'duel': play('dash', { gain: .42, rate: .78, pan: pan * .4 }); play('whip', { gain: .30, rate: .74, pan: pan * .4 }); break;
       case 'repel': play('metal', { gain: .28, rate: 1.35 * rr(.95, 1.05), pan, high: 900 }); break;
       case 'burst': play('burst', { gain: 1.25, rate: pow(deep(m), .6), pan: pan * .5 }); play('thump', { gain: 1.2, rate: .75 }); break;
       case 'out': play('out', { gain: .5, pan }); play('wall', { gain: .8, rate: .8, pan }); play('thump', { gain: .9, rate: .85, pan }); break;

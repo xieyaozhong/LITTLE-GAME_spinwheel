@@ -116,11 +116,13 @@
       const sum = k => list.reduce((s, t) => s + (t.ixStats?.[k] || 0), 0), max = k => list.reduce((m, t) => Math.max(m, t.ixStats?.[k] || 0), 0);
       const names = [...new Set(list.map(t => t.c?.name).filter(Boolean))];
       return {
-        names, c: last?.c || list[0]?.c, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
+        names, c: last?.c || list[0]?.c, stop: last && !last.out && !last.burst ? last.stoppedAt || 0 : 0, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
         peakBurst: Math.round(max('peakBurst')), clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
         stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: names.reduce((s, n) => s + (skills.get(n) || 0), 0)
       };
     });
+    // a photo finish: both ran out of spin, so say by how much the winner outlasted the other
+    const more = won >= 0 && sides[0].stop && sides[1].stop ? sides[won].stop - sides[1 - won].stop : 0; if (more > 0) sides[won].fate = more < .1 ? '險勝 不到 0.1 秒' : `多轉 ${more.toFixed(1)} 秒`;
     return { won, big, small, time, sides, score: [score[0], score[1]], relay: !!window.__relayBattleState?.enabled };
   }
   function portrait(canvas, side, won) {

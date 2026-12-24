@@ -26,7 +26,7 @@
   const combo=host.querySelector('.combo-box');
   const ability=document.createElement('div');
   ability.className='combo-box adaptive-morph-ability';
-  ability.innerHTML='<strong>萬相觀測變形機構</strong>先分析對手的移動速度、攻擊壓力、防禦結構、耐力與剩餘能量，再自動切換四種形態。<div class="morph-form-grid"><span>疾風｜高頻短衝</span><span>玄甲｜蓄勢反擊</span><span>毒牙｜三段連擊</span><span>斷星｜長蓄重擊</span></div>';
+  ability.innerHTML='<strong>萬相觀測變形機構</strong>先分析對手的移動速度、攻擊壓力、防禦結構、耐力與剩餘能量，再自動切換四種形態。三種攻擊形態碰撞時比較不掉轉速，玄甲形態更耐撞。<div class="morph-form-grid"><span>疾風｜高頻短衝</span><span>玄甲｜蓄勢反擊</span><span>毒牙｜三段連擊</span><span>斷星｜長蓄重擊</span></div>';
   if(combo)combo.insertAdjacentElement('afterend',ability);else host.appendChild(ability);
  };
 

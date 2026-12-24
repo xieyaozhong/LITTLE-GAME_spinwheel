@@ -14,7 +14,7 @@
   const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const queue = window.ArenaFXQueue = window.ArenaFXQueue || [];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const sparks = [], rings = [], lines = [], chips = [], texts = [], streams = [], pieces = [], dashes = [];
+  const sparks = [], rings = [], lines = [], chips = [], texts = [], streams = [], pieces = [], dashes = [], locks = [];
   const CAP = reduce ? 80 : 240;
   const lastCall = new Map();
   const throttle = (key, gap) => { const t = performance.now(); if ((lastCall.get(key) || 0) + gap > t) return false; lastCall.set(key, t); return true; };
@@ -68,6 +68,10 @@
       } else if (e.type === 'out' && a) { if (!done.has(a)) { done.add(a); ringOut(a); }
       } else if (e.type === 'lunge' && a) {
         dashes.push({ t: a, x: e.x, y: e.y, ux: e.ux, uy: e.uy, life: .35, max: .35, color: a.c?.accent || '#fff', r: a.r });
+      } else if (e.type === 'duel' && a && b) {                        // both lock on and charge
+        locks.length = 0; locks.push({ a, b, age: 0, out: 0 });
+        const off = (44 + 40 * Math.abs(e.uy || 0)) * (e.ux > 0 ? 1 : -1);                             // beside the line, so it never covers the impact
+        if (throttle('duel', 1500)) call('對衝！', e.x + (e.uy || 0) * off, e.y - (e.ux || 0) * off, '#a9ecff', 1.05);
       }
     }
   }
@@ -110,7 +114,7 @@
 
   /* drawing */
   let lastT = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), lastBattleTime = 0;
-  function clearAll() { sparks.length = rings.length = lines.length = chips.length = texts.length = streams.length = pieces.length = dashes.length = 0; }
+  function clearAll() { sparks.length = locks.length = rings.length = lines.length = chips.length = texts.length = streams.length = pieces.length = dashes.length = 0; }
   function draw() {
     const nowT = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), dt = clamp((nowT - lastT) / 1000, 0, .05); lastT = nowT;
     // a new battle (the clock went back to zero) starts clean
@@ -128,6 +132,22 @@
         const x = (1 - q) * (1 - q) * s.from.x + 2 * (1 - q) * q * mx + q * q * s.to.x, y = (1 - q) * (1 - q) * s.from.y + 2 * (1 - q) * q * my + q * q * s.to.y;
         const g = ctx.createRadialGradient(x, y, 0, x, y, 5); g.addColorStop(0, hx('#ffffff', .9 * Math.sin(q * Math.PI))); g.addColorStop(1, hx(s.color, 0));
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 5, 0, TAU); ctx.fill();
+      }
+      // two tops locked on each other: a taut line of light with arrows running inward, and a closing reticle on each
+      for (let i = locks.length - 1; i >= 0; i--) {
+        const l = locks[i], { a, b } = l, dead = t => !t || t.out || t.burst || !tops.includes(t); l.age += dt; if (dead(a) || dead(b) || !(a.ixDuel > 0 || b.ixDuel > 0) && l.age > .12 || l.age > 1.3) l.out += dt * 7;
+        if (l.out >= 1 || dead(a) || dead(b)) { locks.splice(i, 1); continue; }
+        const f = Math.min(1, l.age / .10) * (1 - l.out), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        for (const [t, s] of [[a, 1], [b, -1]]) {
+          const c = t.c?.primary || '#9fe8ff', gap = t.r * 1.25, x0 = t.x + ux * s * gap, y0 = t.y + uy * s * gap, half = d / 2 - gap;
+          if (half > 4) {
+            const g = ctx.createLinearGradient(x0, y0, mx, my); g.addColorStop(0, hx(c, .05 * f)); g.addColorStop(.7, hx(c, .55 * f)); g.addColorStop(1, hx('#ffffff', .8 * f));
+            ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(mx, my); ctx.stroke();
+            for (let k = 0; k < 3; k++) { const q = (l.age * 2.4 + k / 3) % 1, x = x0 + ux * s * half * q, y = y0 + uy * s * half * q, w = 5; ctx.strokeStyle = hx('#ffffff', .75 * f * Math.sin(q * Math.PI)); ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x - ux * s * w - uy * w, y - uy * s * w + ux * w); ctx.lineTo(x, y); ctx.lineTo(x - ux * s * w + uy * w, y - uy * s * w - ux * w); ctx.stroke(); }
+          }
+          const rr = t.r * (1.36 + 1.1 * Math.pow(1 - Math.min(1, l.age / .32), 2)), turn = l.age * 1.8 * s;
+          ctx.strokeStyle = hx(c, .85 * f); ctx.lineWidth = 2.2; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(t.x, t.y, rr, turn + k * TAU / 4 + .32, turn + k * TAU / 4 + TAU / 4 - .32); ctx.stroke(); }
+        }
       }
       // lunge streaks
       for (let i = dashes.length - 1; i >= 0; i--) {
@@ -208,7 +228,7 @@
   };
   // a new battle clears leftovers
   const startBtn = document.querySelector('#start');
-  window.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('#start,#reset')) { sparks.length = rings.length = lines.length = chips.length = texts.length = streams.length = pieces.length = dashes.length = 0; queue.length = 0; } }, true);
-  window.ArenaBattleFx = { queue, sparks, pieces, texts, clear: () => { sparks.length = rings.length = lines.length = chips.length = texts.length = streams.length = pieces.length = dashes.length = 0; queue.length = 0; } };
+  window.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('#start,#reset')) { sparks.length = locks.length = rings.length = lines.length = chips.length = texts.length = streams.length = pieces.length = dashes.length = 0; queue.length = 0; } }, true);
+  window.ArenaBattleFx = { queue, sparks, pieces, texts, clear: () => { sparks.length = locks.length = rings.length = lines.length = chips.length = texts.length = streams.length = pieces.length = dashes.length = 0; queue.length = 0; } };
   document.documentElement.dataset.battleFx = 'v5';
 })();

@@ -14,7 +14,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261224b';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261224c';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
   const PICK_MS = 30000;                    // matched rooms: time to pick before the battle starts by itself
@@ -70,7 +70,7 @@
     return (h >>> 0).toString(36);
   }
   const PHYS_KEYS = ['index', 'teamIndex', 'x', 'y', 'vx', 'vy', 'omega', 'spin', 'angle', 'energy', 'burstMeter', 'tilt', 'tiltVel',
-    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits', 'wtH', 'wtV', 'wtSkid'];
+    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits', 'wtH', 'wtV', 'wtSkid', 'ixQuiet', 'ixDuel', 'stoppedAt'];
 
   function physicsStep() {
     const was = running;

@@ -64,7 +64,8 @@
     const q = window.ArenaFXQueue; if (!q) return; const seen = cursor; let i = q.length - 1; while (i >= 0 && q[i] !== seen) i--; fresh = q.slice(i + 1);
     for (const e of fresh) {
       try { window.ArenaImpact?.event(e); } catch (err) { console.error(err); }           // hit-stop, camera, marks, vibration
-      if (e.type === 'burst') { lastBig = now; T.slow(170, .06, 620); C.vz += 1.2; }
+      if (e.type === 'duel') window.ArenaCamera.look(e.a, e.b, 1000, 2.3);
+      else if (e.type === 'burst') { lastBig = now; T.slow(170, .06, 620); C.vz += 1.2; }
       else if (e.type === 'out') { lastBig = now; T.slow(120, .16, 520); if (e.a) { const d = hypot(e.a.x - W / 2, e.a.y - H / 2) || 1; exit.x = e.a.x + (e.a.x - W / 2) / d * 30; exit.y = e.a.y + (e.a.y - H / 2) / d * 30; exit.until = now + 1050; } }
     }
     cursor = q.length ? q[q.length - 1] : null;

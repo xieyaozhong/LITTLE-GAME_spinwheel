@@ -43,6 +43,7 @@
    this.splitCooldown=.55;
    this.lastEnemyImpact=0;
    this.splitBornAt=-99;
+   this.stoppedAt=0;                                            // battle time at which the last spin ran out
   }
   update(dt,opponent){
    super.update(dt,opponent);
@@ -217,6 +218,9 @@
  };
 
  function sideDefeated(team){const members=teamTops(team);return members.length>0&&members.every(t=>!active(t))}
+ /* battle time at which a side's last spin ran out (0 = still spinning, or thrown out / burst) */
+ function stoppedAt(team){const m=teamTops(team);return m.length&&m.every(t=>!t.out&&!t.burst&&t.stoppedAt>0)?Math.max(...m.map(t=>t.stoppedAt)):0}
+ window.arenaStoppedAt=stoppedAt;
  function sideJudgeScore(team){
   return teamTops(team).reduce((sum,t)=>{
    const spinRatio=clamp(Math.abs(t.omega||t.spin||0)/Math.max(1,Math.abs(t.omega0||30)),0,1);
@@ -236,7 +240,8 @@
  }
  result=function(){
   if(tops.length<2)return;
-  const lost0=sideDefeated(0),lost1=sideDefeated(1);
+  const lost0=sideDefeated(0),lost1=sideDefeated(1),stop0=stoppedAt(0),stop1=stoppedAt(1);
+  if((lost0||lost1)&&stop0&&stop1&&stop0!==stop1){finishBattle(stop0>stop1?0:1,'團隊持久勝利');return}   // both ran dry: the one that spun longer wins, even if the other still slides
   if(lost0&&lost1){
    const win=sideJudgeScore(0)>=sideJudgeScore(1)?0:1;
    finishBattle(win,'最後動能判定');return;
@@ -248,7 +253,7 @@
    else if(fallen.some(t=>t.out))why='團隊極限出界勝利';
    finishBattle(1-loser,why);return;
   }
-  if(time>80){
+  if(time>(window.ArenaBalance?.TUNE.timeLimit||80)){
    const win=sideJudgeScore(0)>=sideJudgeScore(1)?0:1;
    finishBattle(win,'時間動能判定');
   }
@@ -257,9 +262,11 @@
  /* one fixed 120 Hz physics step; online battles call it through window.arenaPhysicsStep */
  function stepBattle(){
   time+=PHYS_DT;
-  const frameTops=[...tops];
+  const frameTops=[...tops],settle=window.ArenaBalance?.settle,spin0=frameTops.map(t=>t.omega);
   frameTops.forEach(t=>t.update(PHYS_DT,nearestEnemy(t)));
   for(let i=0;i<tops.length;i++)for(let j=i+1;j<tops.length;j++)collide(tops[i],tops[j]);
+  if(settle)frameTops.forEach((t,i)=>settle(t,spin0[i]));
+  frameTops.forEach(t=>{if(Math.abs(t.omega||0)<PHYS.stopOmega){t.energy=0;t.stoppedAt=t.stoppedAt||time}else t.stoppedAt=0});   // no spin left means down, whatever a skill still adds
   [...tops].forEach(tryAutoSplit);
   effects(PHYS_DT);result();
  }

@@ -338,12 +338,14 @@
     if(!state.enabled||!state.lineups[0].length||!state.lineups[1].length)return previousResult();
     if(tops.length<1||state.replacing)return;
     let lost0=sideDefeated(0),lost1=sideDefeated(1),timeJudge=false;
-    if(!lost0&&!lost1&&time-state.legStartedAt>80){
+    if(!lost0&&!lost1&&time-state.legStartedAt>(window.ArenaBalance?.TUNE.timeLimit||80)){
       timeJudge=true;
       const score0=sideScore(0),score1=sideScore(1);
       if(Math.abs(score0-score1)<.001){lost0=true;lost1=true}else if(score0<score1)lost0=true;else lost1=true;
     }
     if(!lost0&&!lost1)return;
+    const end0=window.arenaStoppedAt?.(0)||0,end1=window.arenaStoppedAt?.(1)||0,last=[0,1].every(i=>state.active[i]+1>=state.lineups[i].length);
+    if(last&&!timeJudge&&end0&&end1&&end0!==end1){lost0=end0<end1;lost1=!lost0}                       // last pair, both ran dry: the one that spun longer wins
     state.replacing=true;
     const reason0=timeJudge?'時間動能判定':defeatReason(0),reason1=timeJudge?'時間動能判定':defeatReason(1);
     const can0=lost0&&state.active[0]+1<state.lineups[0].length,can1=lost1&&state.active[1]+1<state.lineups[1].length;
