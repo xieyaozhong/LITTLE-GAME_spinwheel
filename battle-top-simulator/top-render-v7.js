@@ -102,7 +102,7 @@
     let j;
     if (live) { if (batchFrame !== frame || batchGen !== A3.state.gen) prepare(px); if (failed) return V3.render(g, t, opts); j = batch.get(t); }
     else {
-      const m = F.modelFor(t); if (!m) return V3.render(g, t, opts); const half = opts.half || m.half;
+      const m = F.modelFor(t); if (!m) return V3.render(g, t, opts); const half = opts.half || m.half; shadeOf(t);       // its shadow is made in the same corner of the tile picture, so that has to come first
       j = F.jobOf(t, { size: sizeFor(r, half, px), inc: opts.inc ?? (opts.preview ? .62 : INC), half, span: opts.span || 0, K: opts.K, maxK: Q.maxK, lean: opts.lean ?? leanOf(+t.tilt || 0, .33), fx: opts.fx || {}, time: opts.time, chip: opts.chip });
       if (!j || !A3.draw([j], base())) return V3.render(g, t, opts);
     }

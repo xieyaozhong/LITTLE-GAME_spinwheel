@@ -273,6 +273,7 @@
     Det.seed(+p.seed >>> 0);
     Det.enter();
     try { startHandler.call(q('#start')); } finally { Det.exit(); }
+    window.dispatchEvent(new Event('arena-battle-begin'));
     if (window.__arenaDebug) window.__arenaDebug.start = { W, H, outerR, innerR, L: B.L, tops: tops.map(t => Object.fromEntries(Object.entries(t).filter(([, v]) => ['number', 'boolean', 'string'].includes(typeof v)))) };
     accumulator = 0; last = nowMs();
     UI.render();

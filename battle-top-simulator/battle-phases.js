@@ -12,8 +12,10 @@
   const A = () => window.ArenaOnline;
   const teamOf = t => t?.teamIndex ?? (t?.index ? 1 : 0);
   let phase = '', lastRunning = false, resultAt = 0, snapshot = null;
-  const seen = new Map(), skills = new Map();
-  let score0 = [0, 0];
+  let score0 = [0, 0], begun = false;
+  /* What the results page adds up. A battle that is caught up on (a reload, a fight played again after a gap) runs many
+     steps between two pictures, so tops and skills are noted from the very first step, not once per picture. */
+  const seen = new Map(), note = t => { let s = seen.get(t); if (!s) seen.set(t, s = { uses: 0, at: -9 }); return s; };
 
   /* ---------- markup ---------- */
   const steps = document.createElement('nav');
@@ -80,17 +82,19 @@
     setPhase('battle');
   }, true);
 
+  window.addEventListener('arena-battle-begin', () => { seen.clear(); begun = true; });
+  if (window.arenaStepBattle) { const step = window.arenaStepBattle; window.arenaStepBattle = function () { for (const t of tops) if (!seen.has(t)) note(t); return step.apply(this, arguments); }; }
   window.addEventListener('arena-skill-activation', e => {
-    if (!running) return;
-    const name = e.detail?.owner || ''; skills.set(name, (skills.get(name) || 0) + 1);
+    const t = e.detail?.top; if (!running || !t || e.detail.bond || /階段/.test(e.detail.label || '')) return;      // a bond at work or growing angrier is not a move
+    const s = note(t); if (time - s.at > 1.2) s.uses++; s.at = time;                               // winding up, letting go and what follows are one move
   });
 
   function frame() {
     if (running && !lastRunning) {          // a battle began (here or on the host's phone)
-      seen.clear(); skills.clear(); score0 = [score[0], score[1]]; resultAt = 0; snapshot = null;
+      if (!begun) seen.clear(); score0 = [score[0], score[1]]; resultAt = 0; snapshot = null;
       setPhase('battle');
     }
-    if (running) for (const t of tops) if (!seen.has(t)) seen.set(t, true);
+    begun = false; if (running) for (const t of tops) note(t);
     if (!running && lastRunning) {
       if (tops.length) { snapshot = capture(); resultAt = performance.now() + 1700; }
       else { snapshot = null; resultAt = 0; setPhase('select'); }       // stopped by 重置 / leaving: no result
@@ -118,7 +122,7 @@
       return {
         names, c: last?.c || list[0]?.c, stop: last && !last.out && !last.burst ? last.stoppedAt || 0 : 0, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
         peakBurst: Math.round(max('peakBurst')), clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
-        stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: names.reduce((s, n) => s + (skills.get(n) || 0), 0) + sum('moves'), breaks: sum('breaks')
+        stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: list.reduce((s, t) => s + (seen.get(t)?.uses || 0), 0) + sum('moves'), breaks: sum('breaks')
       };
     });
     // a photo finish: both ran out of spin, so say by how much the winner outlasted the other

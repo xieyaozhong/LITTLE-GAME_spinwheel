@@ -93,7 +93,7 @@
   }
 
   function emitSkillEvent(top,detail){
-    window.dispatchEvent(new CustomEvent('arena-skill-activation',{detail:{...detail,owner:top?.c?.name||'陀螺'}}));
+    window.dispatchEvent(new CustomEvent('arena-skill-activation',{detail:{...detail,top,owner:top?.c?.name||'陀螺'}}));
   }
   function motionOf(top){
     const vx=Number(top?.vx)||0,vy=Number(top?.vy)||0,speed=mag(vx,vy),spin=Number(top?.omega??top?.spin)||0;
