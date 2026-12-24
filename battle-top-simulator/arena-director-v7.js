@@ -25,13 +25,13 @@
 
   /* ---------- camera ---------- */
   const KEY = 'spinarena.camera'; let mode = 'follow'; try { mode = localStorage.getItem(KEY) || (reduced.matches ? 'full' : 'follow'); } catch (_) { }
-  const C = { x: 300, y: 300, z: 1, vx: 0, vy: 0, vz: 0, over: 0 }, focus = { until: 0, a: null, b: null, z: 2.3, from: 0 }, exit = { until: 0, x: 0, y: 0 };
+  const C = { x: 300, y: 300, z: 1, vx: 0, vy: 0, vz: 0, over: 0, dip: 0 }, focus = { until: 0, a: null, b: null, z: 2.3, from: 0 }, exit = { until: 0, x: 0, y: 0 };
   const phone = () => cv.getBoundingClientRect().width < 520;
   const spring = (k, target, w, dt) => { const v = 'v' + k, d = C[k] - target, f = C[v] + w * d; C[k] = target + (d + f * dt) * exp(-w * dt); C[v] = (C[v] - w * f * dt) * exp(-w * dt); };   // critically damped
   let endAt = 0, wasRunning = false;
   function aim(dt, now) {
     let tx = W / 2, ty = H / 2, tz = 1; const half = W / 2, live = tops.filter(alive);
-    if (running && !wasRunning) { C.x = tx; C.y = ty; C.z = 1; C.vx = C.vy = C.vz = 0; focus.until = exit.until = 0; endAt = 0; } if (!running && wasRunning) endAt = now; wasRunning = running;
+    if (running && !wasRunning) { C.x = tx; C.y = ty; C.z = 1; C.vx = C.vy = C.vz = C.dip = 0; focus.until = exit.until = 0; endAt = 0; } if (!running && wasRunning) endAt = now; wasRunning = running;
     if (mode === 'follow' && live.length && (running || now - endAt < 1700)) {
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const seen = now < focus.until ? live.filter(t => t === focus.a || t === focus.b) : live;
       for (const t of seen.length ? seen : live) { const m = t.r * 1.9 + 10, lx = clamp((t.vx || 0) * .14, -40, 40), ly = clamp((t.vy || 0) * .14, -40, 40); x0 = min(x0, t.x - m, t.x + lx - m); x1 = max(x1, t.x + m, t.x + lx + m); y0 = min(y0, t.y - m - (t.skyJumpHeight || 0) * 26, t.y + ly - m); y1 = max(y1, t.y + m, t.y + ly + m); }
@@ -39,13 +39,15 @@
       if (time < .4) tz = 1 + (tz - 1) * clamp((time - .04) / .20, 0, 1);                    // open wide, then close in for the first clash
     }
     if (mode === 'follow' && now < exit.until) { tx = exit.x; ty = exit.y; tz = phone() ? 1.9 : 1.65; }                          // watch the loser fly over the wall
+    // a cut-in covers a quarter of the picture: slide the fight into the part that stays free
+    const cut = mode === 'follow' ? window.ArenaOverlay?.cuts?.[0] : null, on = cut && now - cut.at < cut.dur * .8; if (on) tz = max(1, tz * .88); C.dip += ((on ? (cut.team ? -1 : 1) * .125 * H / max(1, C.z) : 0) - C.dip) * (1 - exp(-dt * (on ? 10 : 5)));
     const leaving = mode === 'follow' && now < exit.until; C.over += ((leaving ? 64 : 0) - C.over) * (1 - exp(-dt * (leaving ? 9 : 5))); const wide = half / tz - (leaving ? 64 : 0); tx = clamp(tx, wide, W - wide); ty = clamp(ty, wide, H - wide);
     const quick = now < exit.until ? 10 : time < .9 ? 11 : now < focus.until ? 7.5 : 4.2; spring('z', tz, tz < C.z ? 7 : quick * .72, dt); C.z = clamp(C.z, 1, 2.6); spring('x', tx, quick, dt); spring('y', ty, quick, dt);
     const h = half / C.z - C.over; C.x = clamp(C.x, h, W - h); C.y = clamp(C.y, h, H - h); if (C.z < 1.002 && C.over < .5) { C.z = 1; C.x = W / 2; C.y = H / 2; }
   }
   window.ArenaCamera = {
-    get x() { return C.x; }, get y() { return C.y; }, get z() { return C.z; }, get mode() { return mode; },
-    toScreen: (x, y) => [(x - C.x) * C.z + W / 2, (y - C.y) * C.z + H / 2, C.z], toWorld: (x, y) => [(x - W / 2) / C.z + C.x, (y - H / 2) / C.z + C.y, C.z],
+    get x() { return C.x; }, get y() { return C.y + C.dip; }, get z() { return C.z; }, get mode() { return mode; },
+    toScreen: (x, y) => [(x - C.x) * C.z + W / 2, (y - C.y - C.dip) * C.z + H / 2, C.z], toWorld: (x, y) => [(x - W / 2) / C.z + C.x, (y - H / 2) / C.z + C.y + C.dip, C.z],
     look(a, b, ms = 900, z = 2.4) { const now = performance.now(); if (mode !== 'follow' || reduced.matches) return; focus.a = a; focus.b = b; focus.z = phone() ? z : min(z, 2.1); focus.until = max(now + ms, focus.a === a ? focus.until : 0); },
     set(m) { mode = m === 'full' ? 'full' : 'follow'; try { localStorage.setItem(KEY, mode); } catch (_) { } paint(); }
   };
@@ -77,9 +79,9 @@
   drawScene = function () {
     if (away()) { T.tick(); window.ArenaStage?.prepare?.(); return; }
     const dt = T.tick() / 1000, now = performance.now(), white = flash; listen(now); aim(min(dt, .05), now); flash = 0;                 // the white flash belongs to the screen, not to the arena
-    if (C.over > .3) { ctx.fillStyle = '#060a14'; ctx.fillRect(0, 0, W, H); }
+    if (C.over > .3 || abs(C.dip) > .3) { ctx.fillStyle = '#060a14'; ctx.fillRect(0, 0, W, H); }
     ctx.save();
-    try { if (C.z > 1.001 || C.over > .3) { ctx.translate(W / 2, H / 2); ctx.scale(C.z, C.z); ctx.translate(-C.x, -C.y); } prev(); } finally { flash = white; ctx.restore(); }
+    try { if (C.z > 1.001 || C.over > .3 || abs(C.dip) > .3) { ctx.translate(W / 2, H / 2); ctx.scale(C.z, C.z); ctx.translate(-C.x, -C.y - C.dip); } prev(); } finally { flash = white; ctx.restore(); }
     if (white > 0) { ctx.fillStyle = `rgba(255,255,255,${white * .22})`; ctx.fillRect(0, 0, W, H); }
     window.ArenaOverlay?.draw?.(now);                                          // screen-space layer (cut-ins), above the camera
     const cut = !!window.ArenaOverlay?.cuts?.length; if (cut !== cutIn) { cutIn = cut; host?.classList.toggle('cut-in', cut); }      // read-outs step aside for a cut-in

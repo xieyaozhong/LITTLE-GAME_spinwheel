@@ -2,7 +2,7 @@
    a newer build, clears the app's saved copies and reloads the newest files. It also checks quietly
    on its own now and then and marks the button when an update is waiting. */
 (() => {
-  const BUILD = '20261224-1';                 // keep equal to version.json
+  const BUILD = '20261224-2';                 // keep equal to version.json
   const q = s => document.querySelector(s);
   const A = () => window.ArenaOnline;
   const FLAG = 'spinarena-updated-to';
