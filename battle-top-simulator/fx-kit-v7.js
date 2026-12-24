@@ -61,24 +61,25 @@
     return a.age < a.dur;
   }
   const alphaOf = a => a.alpha * clamp(a.age / a.in, 0, 1) * clamp((a.dur - a.age) / a.out, 0, 1);
-  /* draw all visible props of this frame into the shared 3D canvas (after the tops) */
-  let shot = [];
+  /* draw all visible props of this frame into the shared 3D canvas, together with the tops */
+  let shot = []; const BIG = coarse ? 448 : 504, AREA = coarse ? 420000 : 900000;     // largest prop picture, and how much one frame may spend on props
   function shoot(px) {
-    shot = []; if (!A3?.ok || !actors.length) return; const jobs = [];
+    shot = []; if (!A3?.ok) return; const jobs = [];
     for (const a of actors) {
       const al = alphaOf(a); if (al < .02 || a.s < .5) continue;
       if (a.top) {                                                            // a real top (or a piece of one) thrown through the air
-        const f7 = window.ArenaForge, m7 = f7.modelFor(a.top); if (!m7) continue; const h7 = m7.half, sz = clamp(Math.ceil(a.s * 2 * h7 * px / 8) * 8, 32, 640); a.top.angle = (a.bodyAngle || 0) + a.rot; a.top.precession = a.prec;
+        const f7 = window.ArenaForge, m7 = f7.modelFor(a.top); if (!m7) continue; const h7 = m7.half, sz = clamp(Math.ceil(a.s * 2 * h7 * px / 8) * 8, 32, BIG); a.top.angle = (a.bodyAngle || 0) + a.rot; a.top.precession = a.prec;
         const j = f7.jobOf(a.top, { size: sz, inc: INC, half: h7, lean: a.lean, K: 1, oy: .45 * UP, chip: a.top.angle, time: clock, fx: { glow: a.glow, alpha: a.fade === 'light' ? 1 : al, holo: a.holo, rim: a.rim, rimA: a.rimA, tint: a.tint || null, tintA: a.tintA || 0, crack: a.crack || 0, ice: a.ice || 0 } }); if (!j) continue; j.pivot = .45; j.cut = a.cut || null;
         if (a.hidePart || a.onlyPart) { const p0 = j.pose; j.pose = (p, q, f) => { p0(p, q, f); if (p.name === a.hidePart || (a.onlyPart && p.name !== a.onlyPart)) q.hide = true; }; }
         jobs.push(j); shot.push([a, j, a.s * h7, al]); continue;
       }
       const m = model(a.prop); if (!m) continue; const half = a.half || m.half;
-      const size = clamp(Math.ceil(a.s * 2 * half * px / 8) * 8, 24, 640), rot = a.rot;
+      const size = clamp(Math.ceil(a.s * 2 * half * px / 8) * 8, 24, BIG), rot = a.rot;
       jobs.push({ model: m, size, pal: a.pal, K: 1, time: clock, mirror: a.mirrorY > 0, lean: a.lean, prec: a.prec, angle: () => rot, view: { inc: a.inc ?? INC, half, persp: a.persp ?? .08 }, pose: a.pose ? (p, q, f) => a.pose(p, q, a) : null, fx: { glow: a.glow, alpha: a.fade === 'light' ? 1 : al, holo: a.holo, rim: a.rim, rimA: a.rimA, tint: a.tint || null, tintA: a.tintA || 0, ice: a.ice || 0, heat: a.heat || 0, flash: a.flash || 0 } });
       shot.push([a, jobs[jobs.length - 1], a.s * half, al]);
     }
-    if (jobs.length && !A3.draw(jobs, A3.state.used)) shot = [];
+    let area = 0; for (const j of jobs) area += j.size * j.size; if (area > AREA) { const k = Math.sqrt(AREA / area); for (const j of jobs) if (j.size > 72) j.size = max(72, Math.ceil(j.size * k / 8) * 8); }
+    if (!window.ArenaModels.prepareNow?.(px, jobs) && jobs.length && !A3.draw(jobs, A3.state.used)) shot = [];
   }
   function drawProps(layer) { for (const [a, j, r, al] of shot) { if (a.layer !== layer) continue; const y = a.y - a.h * UP; if (a.shadow && a.h > 1) { ctx.globalAlpha = .3 * al; ctx.fillStyle = '#02050c'; ctx.beginPath(); ctx.ellipse(a.x + a.h * .16, a.y + a.h * .12, a.s * .5, a.s * .3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } if (a.blend) ctx.globalCompositeOperation = a.blend; if (a.fade === 'light') ctx.globalAlpha = al; ctx.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, a.x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } }
 
@@ -118,7 +119,7 @@
   }
   let prepared = -1, frameNo = 0;
   function floorPass() {                                                      // under the tops
-    const dt = step(); if (!tops.length) return dt; const m = ctx.getTransform(); window.ArenaModels.prepareNow?.(hypot(m.a, m.b)); shoot(hypot(m.a, m.b));
+    const dt = step(); if (!tops.length) return dt; const m = ctx.getTransform(); shoot(hypot(m.a, m.b));
     ctx.save(); for (const k of marks) { const p = 1 - k.life / k.max; ctx.save(); k.draw(p, clamp(k.life / (k.max * .45), 0, 1)); ctx.restore(); }
     for (const p of puffs) if (!p.add) { const q = p.life / p.max; glow(p.x, p.y - p.h * UP, p.r * lerp(p.grow, 1, q), p.css, p.a * q, .72); }
     ctx.globalCompositeOperation = 'lighter'; drawFronts(true); for (const s of scenes) if (s.floor) { ctx.save(); s.floor(s); ctx.restore(); } ctx.globalCompositeOperation = 'source-over'; drawProps('floor'); ctx.restore(); return dt;

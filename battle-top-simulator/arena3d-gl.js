@@ -305,7 +305,7 @@ void main(){
     let h = String(css || '#888').trim(); if (h[0] === '#') { if (h.length === 4) h = '#' + [...h.slice(1)].map(q => q + q).join(''); const n = parseInt(h.slice(1, 7), 16); v = [n >> 16 & 255, n >> 8 & 255, n & 255]; } else { const m = h.match(/[\d.]+/g) || [128, 128, 128]; v = m.slice(0, 3).map(Number); }
     v = v.map(q => Math.pow(clamp(q / 255, 0, 1), 2.2)); hexLin.set(css, v); return v;
   }
-  const S = { gl: null, canvas: null, ok: false, lost: false, prog: null, dprog: null, models: new Map(), used: 0, gen: 0 };
+  const S = { gl: null, canvas: null, ok: false, lost: false, prog: null, dprog: null, models: new Map(), used: 0, gen: 0, peak: 0, calm: 0, maxH: 4096 };
   function compile(gl, vs, fs) {
     const p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('shader: ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
@@ -353,6 +353,11 @@ void main(){
 
   const M4 = new Float32Array(16), M3 = new Float32Array(9), PAL = new Float32Array(24);
   function ensure(w, h) { const cv = S.canvas; if (cv.width < w || cv.height < h) { cv.width = max(cv.width, w); cv.height = max(cv.height, Math.ceil(h / 256) * 256); S.gen++; } }
+  // after a big scene the canvas goes back to the size the fight really needs
+  function relax() {
+    if (++S.calm < 360) return; const h = max(512, Math.ceil((S.peak || 0) / 256) * 256), cv = S.canvas; S.calm = 0; S.peak = 0;
+    if (h <= cv.height * .6) { cv.height = h; atlas.width = cv.width; atlas.height = h; S.gen++; }
+  }
   /* One copy per batch into an ordinary canvas: every tile is then drawn from there, which costs next to
      nothing, instead of asking the 3D canvas for its picture again and again. */
   const atlas = document.createElement('canvas'); let ag = null;
@@ -364,12 +369,15 @@ void main(){
   function draw(jobs, base = 0) {
     if (!S.ok || S.lost || S.off || !jobs.length) return false;
     const gl = S.gl; let x = 0, y = base, row = 0; const maxW = max(1024, ...jobs.map(j => j.size));
-    for (const j of jobs) { if (x + j.size > maxW) { x = 0; y += row; row = 0; } j.tx = x; j.ty = y; x += j.size + 2; row = max(row, j.size + 2); }
+    // biggest first, so the rows fill up well and the picture that is copied every frame stays small
+    for (const j of jobs.length > 2 ? [...jobs].sort((p, q) => q.size - p.size) : jobs) { if (x + j.size > maxW) { x = 0; y += row; row = 0; } j.tx = x; j.ty = y; x += j.size + 2; row = max(row, j.size + 2); }
+    if (!base) relax();
+    S.peak = max(S.peak || 0, y + row);
     if (y + row > S.maxH) return false;                                       // never ask a phone for an enormous picture
     ensure(maxW, y + row); const CH = S.canvas.height; S.used = y + row;
     gl.colorMask(true, true, true, true); gl.scissor(0, CH - S.used, S.canvas.width, S.used - base); gl.clear(gl.COLOR_BUFFER_BIT);     // wipe the gaps between tiles too, or old pixels show as hairlines
     for (const j of jobs) drawOne(gl, j, CH);
-    commit(base, S.used, Math.min(maxW, jobs.reduce((m, j) => max(m, j.tx + j.size), 0))); return true;
+    commit(base, S.used, Math.min(S.canvas.width, jobs.reduce((m, j) => max(m, j.tx + j.size), 0) + 2)); return true;     // + 2: the empty gap beside the last tile belongs to the copy as well
   }
   function drawOne(gl, j, CH) {
     const o = j.model, vy = CH - j.ty - j.size; gl.viewport(j.tx, vy, j.size, j.size); gl.scissor(j.tx, vy, j.size, j.size);

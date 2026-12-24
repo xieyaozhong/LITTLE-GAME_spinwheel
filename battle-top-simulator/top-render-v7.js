@@ -5,7 +5,9 @@
    Nothing here touches the physics. */
 (() => {
   const F = window.ArenaForge, A3 = window.Arena3D, V3 = window.ArenaModels; if (!F || !A3 || !V3) return;
-  if (new URLSearchParams(location.search).get('models') === '2d' || !A3.boot()) { document.documentElement.dataset.arenaModels = 'v3'; return; }
+  if (new URLSearchParams(location.search).get('models') === '2d' || !A3.boot()) {
+    document.documentElement.dataset.arenaModels = 'v3'; const css = document.createElement('style'); css.textContent = '.model-preview.forged-preview canvas{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:contain}'; document.head.appendChild(css); return;      // the flat pictures, whole on wide screens too
+  }
   const { clamp, lerp, smooth, TAU } = A3, { sin, cos, abs, min, max, hypot, atan2, exp } = Math, u = v => clamp(+v || 0, 0, 1);
   const hex = (css, a) => { const h = String(css || '#7df'), n = parseInt(h.length === 4 ? h.slice(1).replace(/./g, q => q + q) : h.slice(1, 7), 16) || 0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
   const INC = .38, coarse = matchMedia('(pointer:coarse)').matches;
@@ -54,7 +56,7 @@
   let frame = 0, batchFrame = -1, batchGen = -1, inScene = false, failed = false; const batch = new Map(), base = () => inScene && batchFrame === frame ? A3.state.used : 0;   // where free room starts in the tile picture
   const scaleOf = g => { const m = g.getTransform ? g.getTransform() : { a: 1, b: 0 }; return hypot(m.a, m.b); };
   const sizeFor = (r, half, px) => { const s = Math.ceil(r * 2 * half * px * Q.ss / 8) * 8; return clamp(s, 48, 768); };
-  function prepare(px) {
+  function prepare(px, extra) {                                                // extra: the props of this frame, drawn in the same go
     batch.clear(); batchFrame = frame; const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), jobs = [];
     for (const t of tops) {
       if (!t || !t.c || t.out || t.burst) continue; const v = viewOf(t); advance(t, v, now); if (v.holo > .98) continue;
@@ -62,7 +64,9 @@
       const j = F.jobOf(t, { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, span: v.span, maxK: Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state });
       if (j) { jobs.push(j); batch.set(t, j); }
     }
-    failed = jobs.length > 0 && !A3.draw(jobs); if (failed || !jobs.length) { A3.state.used = 0; batch.clear(); } batchGen = A3.state.gen;
+    const own = jobs.length; if (extra) jobs.push(...extra); let all = jobs.length > 0 && A3.draw(jobs); failed = own > 0 && !all;
+    if (failed && jobs.length > own) { jobs.length = own; failed = !A3.draw(jobs); }                      // too much at once: the tops come first
+    if (failed || !jobs.length) { A3.state.used = 0; batch.clear(); } batchGen = A3.state.gen; return all;
   }
   function place(g, j, x, y, r) { const h = j.view.half * r; g.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, x - h, y - h, h * 2, h * 2); }
 
@@ -102,7 +106,7 @@
     const side = document.createElement('canvas'); side.width = side.height = size; const g = side.getContext('2d'); g.drawImage(body, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(6,9,16,.9)'; g.fillRect(0, 0, size, size);
     s = { body, side, size, R, px }; stills.set(key, s); if (stills.size > 40) stills.delete(stills.keys().next().value); return s;
   }
-  window.ArenaModels = Object.freeze({ render, spriteOf, profiles: V3.profiles, version: 'v7', viewOf, leanOf, quality: Q, prepareNow(px) { if (A3.ok && (batchFrame !== frame || batchGen !== A3.state.gen)) prepare(px); } });
+  window.ArenaModels = Object.freeze({ render, spriteOf, profiles: V3.profiles, version: 'v7', viewOf, leanOf, quality: Q, prepareNow(px, extra) { return A3.ok && (batchFrame !== frame || batchGen !== A3.state.gen) ? prepare(px, extra) : false; } });
   VisualTop.prototype.drawModel = function () { render(ctx, this); };
   const prevScene = drawScene; drawScene = function () { frame++; inScene = true; A3.state.used = 0; try { govern(); prevScene(); } finally { inScene = false; } };
 
