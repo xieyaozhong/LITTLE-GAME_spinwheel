@@ -173,29 +173,42 @@
   const css = document.createElement('style'); css.textContent = '.model-preview.forged-preview{height:188px;cursor:grab;touch-action:pan-y}.model-preview.forged-preview:active{cursor:grabbing}.forged-preview canvas{object-fit:fill;transition:opacity .22s}.forging .forged-preview canvas{opacity:0}@media(max-width:700px){.model-preview.forged-preview{height:196px}}'; document.head.appendChild(css);
 
   /* ---------- keep it smooth ----------
-     Slow frames? Try fewer blur samples; if that does not help, try the 2D models; if that does not help
-     either (a phone in power saving runs at 30 frames whatever we draw) go back to full quality. Decided once. */
-  const KEY = 'spinarena.gfx', G = { n: 0, sum: 0, bad: 0, stage: 'watch', base: 0, done: false }; let lastTs = 0;
+     Slow frames? Lighter pictures are tried one after the other, about a second each: fewer blur samples, then a
+     coarser picture (a tablet's big screen has four times the points of a phone's), and last the flat models.
+     The first one that runs smoothly stays. If none does, the quickest stays, provided it really is quicker (a phone
+     in power saving runs at 30 frames whatever we draw: that one goes back to full quality). Decided once, and
+     remembered for three days, so a slow tablet starts its next battle right away with the picture it can manage. */
+  const KEY = 'spinarena.gfx', LONG = 'spinarena.smooth', STEPS = [{ l: 0, px: 9 }, { l: 2, px: 9 }, { l: 2, px: 1.5 }, { l: 2, px: 1.15 }, { l: 2, px: .85 }, { l: 2, px: .85, flat: 1 }];
+  const G = { n: 0, sum: 0, bad: 0, k: 0, skip: 0, ms: [], done: false }; let lastTs = 0, cap = 9;
   function level(l) { Q.level = l; Q.maxK = [coarse ? 5 : 7, 4, 3][l]; Q.ss = [1.2, 1.05, .85][l]; }
-  function settle(v) { G.done = true; try { sessionStorage.setItem(KEY, v); } catch (_) { } }
-  try { const v = sessionStorage.getItem(KEY); if (v) { G.done = true; if (v === 'off') A3.state.off = true; else level(+v || 0); } } catch (_) { }
+  function use(k) { const s = STEPS[k], old = cap; G.k = k; level(s.l); A3.state.off = !!s.flat; cap = s.px; G.n = G.sum = 0; G.skip = 420; if (old !== cap) window.ArenaOnline?.applyLogicalSize?.(); }
+  function settle(k) { use(k); G.done = true; const v = k === 1 ? '2' : k ? 's' + k : '0'; try { sessionStorage.setItem(KEY, v); if (k > 1) localStorage.setItem(LONG, JSON.stringify({ k: min(k, 4), again: k > 4, at: Date.now() })); else localStorage.removeItem(LONG); } catch (_) { } }
+  try {
+    const v = sessionStorage.getItem(KEY), m = JSON.parse(localStorage.getItem(LONG) || 'null');
+    if (v) { G.done = true; if (v === 'off') A3.state.off = true; else if (v[0] === 's') use(+v[1] || 0); else level(+v || 0); }
+    else if (m && STEPS[m.k] && Date.now() - m.at < 3 * 864e5) { use(m.k); G.done = !m.again; }                        // the flat models have to prove again that they are needed
+  } catch (_) { }
   /* The battle picture is drawn finer than the screen strictly needs (or, on the sharpest phones, closer to what
      it can show). That has to prove itself: if the middle frame of the first forty takes longer than a smooth
      sixtieth of a second allows, the picture goes back to the ordinary size for the rest of the visit. */
   const PX = 'spinarena.px', gaps = []; let sharp = (navigator.deviceMemory || 8) >= 8, proven = 0; try { if (sessionStorage.getItem(PX) === '0') sharp = false; } catch (_) { }
-  window.ArenaPixelRatio = css => { const d = devicePixelRatio || 1, plain = min(d, 2); return !sharp || A3.state.off || Q.level ? plain : max(plain, min(d < 1.5 ? d * 1.6 : d < 2 ? 2 : min(d, 2.6), 1280 / max(240, css || 600))); };
+  window.ArenaPixelRatio = css => { const d = devicePixelRatio || 1, plain = min(d, 2, cap); return !sharp || A3.state.off || Q.level || cap < 9 ? plain : max(plain, min(d < 1.5 ? d * 1.6 : d < 2 ? 2 : min(d, 2.6), 1280 / max(240, css || 600))); };
   function prove(d) {
-    gaps.push(d); if (gaps.length < 40) return; const mid = gaps.sort((a, b) => a - b)[20]; gaps.length = 0; if (mid <= 19) { proven++; return; }
+    gaps.push(d); if (gaps.length < 40 && !(gaps.length > 11 && gaps.every(g => g > 24))) return; const mid = gaps.sort((a, b) => a - b)[gaps.length >> 1]; gaps.length = 0; if (mid <= 19) { proven++; return; }
     sharp = false; try { sessionStorage.setItem(PX, '0'); } catch (_) { } window.ArenaOnline?.applyLogicalSize?.();
   }
+  // the next step that really changes something on this screen
+  const nextStep = k => { const d = min(devicePixelRatio || 1, 2); for (let q = k + 1; q < STEPS.length; q++) { const a = STEPS[k], b = STEPS[q]; if (a.l !== b.l || a.flat !== b.flat || min(d, b.px) < min(d, a.px) * .9) return q; } return -1; };
   function govern() {
     const now = performance.now(), d = now - lastTs; lastTs = now; if (!running || paused || document.hidden || d > 1500 || d <= 0) return;
-    if (sharp && proven < 6 && !A3.state.off) return prove(d); if (G.done) return;
-    G.sum += d; if (++G.n < 45 && (G.sum < 1100 || G.n < 5)) return; const avg = G.sum / G.n; G.n = G.sum = 0;
-    if (G.stage === 'watch') { if (avg <= 25) { G.bad = 0; return; } if (++G.bad < 2) return; G.base = avg; level(2); G.stage = 'low'; }
-    else if (G.stage === 'low') { if (avg <= 25) return settle('2'); G.base = min(G.base, avg); A3.state.off = true; G.stage = 'flat'; }
-    else if (avg < G.base * .8) settle('off');
-    else { A3.state.off = false; level(0); settle('0'); }
+    if (sharp && proven < 6 && !A3.state.off) return prove(d); if (G.done) return; if (G.skip > 0) { G.skip -= d; return; }
+    G.sum += d; if (++G.n < 45 && (G.sum < 1000 || G.n < 5)) return; const avg = G.sum / G.n; G.n = G.sum = 0;
+    if (!G.k) { if (avg <= 25) { G.bad = 0; return; } if (++G.bad < 2) return; } G.ms[G.k] = avg; if (G.k && avg <= 23) return settle(G.k);
+    const q = nextStep(G.k); if (q > 0) return use(q);
+    const best = min(...G.ms.filter(v => v)); if (best > G.ms[0] * .85) return settle(0);                  // nothing helps: the phone itself holds the pace
+    const flat = STEPS.length - 1, solid = min(...G.ms.slice(0, flat).filter(v => v)), good = G.ms.findIndex((v, i) => v && (i < flat ? v <= best * 1.12 : v < solid * .75));   // flat models only if they are far quicker
+    settle(good >= 0 ? good : G.ms.indexOf(solid));
   }
+  window.ArenaSmooth = { G, STEPS, use, settle, get cap() { return cap; } };
   document.documentElement.dataset.arenaModels = 'v7';
 })();

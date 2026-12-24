@@ -48,7 +48,7 @@
     const F = new K3.Forge(); d.build(F); let P = null; if (d.paint) { P = new K3.Painter(512); d.paint(P); } const gen = A3.state.gl; m = { ...A3.upload({ mesh: F.finish(), painter: P }), half: d.half, alive: () => A3.ok && gen === A3.state.gl && !m.dead }; forged.set(name, m); return m;
   }
   document.addEventListener('visibilitychange', () => { if (!A3?.ok) forged.clear(); });
-  const PALETTE = (c = {}) => [c.metal || '#d6e6f5', c.primary || '#7fdcff', c.secondary || '#4a6cff', c.accent || '#ffffff', c.dark || '#141b2a', c.a || c.primary || '#9fe6ff', c.b || c.secondary || '#3b2f86', '#f6f8fb'];
+  const PALETTE = (c = {}) => [c.metal || '#d6e6f5', c.primary || '#7fdcff', c.secondary || '#4a6cff', c.accent || '#ffffff', c.dark || '#141b2a', c.a || c.primary || '#9fe6ff', c.b || c.secondary || '#3b2f86', typeof c.white === 'string' ? c.white : '#f6f8fb'];
   /* an actor is one prop in flight. s = size in arena units; lean/prec tilt its long axis; vh/g make it fall */
   const actors = [];
   function actor(o) {
@@ -74,8 +74,8 @@
         jobs.push(j); shot.push([a, j, a.s * h7, al]); continue;
       }
       const m = model(a.prop); if (!m) continue; const half = a.half || m.half;
-      const size = clamp(Math.ceil(a.s * 2 * half * px / 8) * 8, 24, BIG), rot = a.rot;
-      jobs.push({ model: m, size, pal: a.pal, K: 1, time: clock, mirror: a.mirrorY > 0, lean: a.lean, prec: a.prec, angle: () => rot, view: { inc: a.inc ?? INC, half, persp: a.persp ?? .08 }, pose: a.pose ? (p, q, f) => a.pose(p, q, a) : null, fx: { glow: a.glow, alpha: a.fade === 'light' ? 1 : al, holo: a.holo, rim: a.rim, rimA: a.rimA, tint: a.tint || null, tintA: a.tintA || 0, ice: a.ice || 0, heat: a.heat || 0, flash: a.flash || 0 } });
+      const size = clamp(Math.ceil(a.s * 2 * half * px / 8) * 8, 24, BIG), rot = a.rot; if (a.clip && -a.h / a.s > half) continue;
+      jobs.push({ model: m, floor: a.clip ? -a.h / a.s : undefined, size, pal: a.pal, K: 1, time: clock, mirror: a.mirrorY > 0, lean: a.lean, prec: a.prec, angle: () => rot, view: { inc: a.inc ?? INC, half, persp: a.persp ?? .08 }, pose: a.pose ? (p, q, f) => a.pose(p, q, a) : null, fx: { glow: a.glow, alpha: a.fade === 'light' ? 1 : al, holo: a.holo, rim: a.rim, rimA: a.rimA, tint: a.tint || null, tintA: a.tintA || 0, ice: a.ice || 0, heat: a.heat || 0, flash: a.flash || 0 } });
       shot.push([a, jobs[jobs.length - 1], a.s * half, al]);
     }
     let area = 0; for (const j of jobs) area += j.size * j.size; if (area > AREA) { const k = Math.sqrt(AREA / area); for (const j of jobs) if (j.size > 72) j.size = max(72, Math.ceil(j.size * k / 8) * 8); }
@@ -84,13 +84,13 @@
   function drawProps(layer) { for (const [a, j, r, al] of shot) { if (a.layer !== layer) continue; const y = a.y - a.h * UP; if (a.shadow && a.h > 1) { ctx.globalAlpha = .3 * al; ctx.fillStyle = '#02050c'; ctx.beginPath(); ctx.ellipse(a.x + a.h * .16, a.y + a.h * .12, a.s * .5, a.s * .3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } if (a.blend) ctx.globalCompositeOperation = a.blend; if (a.fade === 'light') ctx.globalAlpha = al; ctx.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, a.x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } }
 
   /* ---------- scenes: a skill's choreography, stepped once per frame ---------- */
-  const scenes = []; function scene(o) { const s = { t: 0, dur: 1, ...o }; scenes.push(s); s.start?.(s); if (scenes.length > 18) scenes.shift(); return s; }
+  const scenes = []; function scene(o) { const s = { t: 0, dur: 1, ...o }; scenes.push(s); s.start?.(s); if (scenes.length > 32) scenes.shift(); return s; }
   const later = []; const after = (sec, fn) => later.push([clock + sec, fn]);
 
   let clock = 0, last = 0, lastBattle = 0;
   function clear() { sparks.length = puffs.length = floats.length = fronts.length = ribbons.length = marks.length = actors.length = scenes.length = later.length = 0; shot = []; }
   function step() {
-    const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()) / 1000, dt = clamp(now - (last || now), 0, .05); last = now;
+    const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()) / 1000, dt = clamp(now - (last || now), 0, .1); last = now;
     if (typeof time === 'number') { if (time + .02 < lastBattle) clear(); lastBattle = time; } if (!tops.length) { if (actors.length || scenes.length) clear(); return 0; }
     clock += dt; for (let i = later.length - 1; i >= 0; i--) if (later[i][0] <= clock) { const f = later[i][1]; later.splice(i, 1); try { f(); } catch (e) { console.error(e); } }
     for (let i = scenes.length - 1; i >= 0; i--) { const s = scenes[i]; s.t += dt; let live = s.t < s.dur; try { if (live) s.step?.(s, dt); else s.end?.(s); } catch (e) { console.error(e); live = false; } if (!live) scenes.splice(i, 1); }
@@ -118,15 +118,16 @@
     ctx.restore();
   }
   let prepared = -1, frameNo = 0;
+  const act = (s, k) => { ctx.save(); try { s[k](s); } catch (e) { s.t = 1e9; console.error(e); } ctx.restore(); };          // a scene that fails is dropped, the frame goes on
   function floorPass() {                                                      // under the tops
     const dt = step(); if (!tops.length) return dt; const m = ctx.getTransform(); shoot(hypot(m.a, m.b));
     ctx.save(); for (const k of marks) { const p = 1 - k.life / k.max; ctx.save(); k.draw(p, clamp(k.life / (k.max * .45), 0, 1)); ctx.restore(); }
     for (const p of puffs) if (!p.add) { const q = p.life / p.max; glow(p.x, p.y - p.h * UP, p.r * lerp(p.grow, 1, q), p.css, p.a * q, .72); }
-    ctx.globalCompositeOperation = 'lighter'; drawFronts(true); for (const s of scenes) if (s.floor) { ctx.save(); s.floor(s); ctx.restore(); } ctx.globalCompositeOperation = 'source-over'; drawProps('floor'); ctx.restore(); return dt;
+    ctx.globalCompositeOperation = 'lighter'; drawFronts(true); for (const s of scenes) if (s.floor) act(s, 'floor'); ctx.globalCompositeOperation = 'source-over'; drawProps('floor'); ctx.restore(); return dt;
   }
   function underPass(t) { /* reserved: props just behind a top */ }
   function overPass() {                                                       // above the tops
-    if (!tops.length) return; ctx.save(); drawProps('over'); for (const s of scenes) if (s.over) { ctx.save(); s.over(s); ctx.restore(); }
+    if (!tops.length) return; ctx.save(); drawProps('over'); for (const s of scenes) if (s.over) act(s, 'over');
     for (const f of floats) { if (f.kind === 'ember') continue; shapeFloat(f, clamp(f.life / .5, 0, 1)); }
     ctx.globalCompositeOperation = 'lighter'; drawFronts(false); for (const p of puffs) if (p.add) { const q = p.life / p.max; glow(p.x, p.y - p.h * UP, p.r * lerp(p.grow, 1, q), p.css, p.a * q); }
     drawRibbons(); for (const f of floats) if (f.kind === 'ember') { const q = f.life / f.max; glow(f.x, f.y - f.h * UP, f.s * 2.4, f.css, q); glow(f.x, f.y - f.h * UP, f.s * .8, '#fff4d8', q); }

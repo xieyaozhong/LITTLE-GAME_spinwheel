@@ -265,6 +265,7 @@
   const frameTops=[...tops],settle=window.ArenaBalance?.settle,spin0=frameTops.map(t=>t.omega);
   frameTops.forEach(t=>t.update(PHYS_DT,nearestEnemy(t)));
   for(let i=0;i<tops.length;i++)for(let j=i+1;j<tops.length;j++)collide(tops[i],tops[j]);
+  window.ArenaMoves?.step(PHYS_DT);                                            // the moves of every top
   if(settle)frameTops.forEach((t,i)=>settle(t,spin0[i]));
   frameTops.forEach(t=>{if(Math.abs(t.omega||0)<PHYS.stopOmega){t.energy=0;t.stoppedAt=t.stoppedAt||time}else t.stoppedAt=0});   // no spin left means down, whatever a skill still adds
   [...tops].forEach(tryAutoSplit);
@@ -272,14 +273,14 @@
  }
  window.arenaStepBattle=stepBattle;
  loop=function(ts){
-  const frame=Math.min((ts-last)/1000||0,.05);last=ts;
+  const frame=Math.min(Math.max((ts-last)/1000||0,0),.25);last=ts;                 // a slow phone draws less often, but the battle keeps real time
   if(running&&!paused){
-   accumulator+=frame;let n=0;
-   while(accumulator>=PHYS_DT&&n<7&&running){
+   accumulator+=frame*(window.ArenaTime?.scale??1);let n=0;                        // big moments run in slow motion
+   while(accumulator>=PHYS_DT&&n<32&&running){
     (window.arenaPhysicsStep||stepBattle)();
     accumulator-=PHYS_DT;n++;
    }
-   if(n===7)accumulator=0;
+   if(n===32)accumulator=0;
    bars();
   }else{effects(frame);accumulator=0}
   requestAnimationFrame(ts=>loop(ts));

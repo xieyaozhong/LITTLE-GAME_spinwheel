@@ -2,8 +2,10 @@
    Rooms travel over public MQTT relays (MQTT 3.1.1 over secure WebSocket), so no server is needed.
    The host is blue (p1), the first friend to join is red (p2), anyone else watches.
    Each player picks their own top. When the host starts, every phone runs the same fight from the
-   same seed with the deterministic core in online-det.js; the host's ticks keep the screens in step
-   and a state fingerprint every second confirms the phones still agree. */
+   same seed with the deterministic core in online-det.js. Every device works out how far its clock is from
+   the host's, so all screens show the same step at the same moment, whatever the network delay and however
+   slowly one of them draws; a state fingerprint every second confirms they still agree, and a phone that
+   ever drifts plays the fight again from the start (in a blink) up to where the host is. */
 (() => {
   'use strict';
   // Some effects can briefly compute a negative circle radius, which makes the browser throw mid-frame.
@@ -14,9 +16,10 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261224c';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261224e';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
-  const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
+  const DELAY = [24, 90];                   // steps between a drag being sent and it taking effect on every phone: long enough for the message to reach the slowest player
+  const MAX_FRAME = .25, MAX_STEPS = 32;    // a slow phone draws less often, but its battle keeps real time
   const PICK_MS = 30000;                    // matched rooms: time to pick before the battle starts by itself
   const SEEK_MS = 10000;                    // matchmaking: how long to look for a person before the computer steps in
   const Steer = window.ArenaSteer = window.ArenaSteer || { v: [[0, 0], [0, 0]] };
@@ -36,7 +39,8 @@
   const B = {
     active: false, id: null, L: 0, step: 0, ended: false, score0: [0, 0], result: null,
     mine: new Map(), theirs: new Map(), desync: false, pace: null,
-    inputs: new Map(), inputLog: [], inputIds: new Set(), inSeq: 0, logReady: true
+    inputs: new Map(), inputLog: [], inputIds: new Set(), inSeq: 0, logReady: true,
+    at: 0, cost: 16, holdUntil: 0, promised: 0, late: 0, corr: 0, moved: 0, trail: [], heals: 0, healing: 0, stopAt: 0
   };
   function addInput(ev) {
     if (!ev || B.inputIds.has(ev.id)) return;
@@ -70,7 +74,8 @@
     return (h >>> 0).toString(36);
   }
   const PHYS_KEYS = ['index', 'teamIndex', 'x', 'y', 'vx', 'vy', 'omega', 'spin', 'angle', 'energy', 'burstMeter', 'tilt', 'tiltVel',
-    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits', 'wtH', 'wtV', 'wtSkid', 'ixQuiet', 'ixDuel', 'stoppedAt'];
+    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits', 'wtH', 'wtV', 'wtSkid', 'ixQuiet', 'ixDuel', 'stoppedAt',
+    'mvId', 'mvPh', 'mvT', 'mvN', 'mvA', 'mvK', 'mvX', 'mvY', 'mvGauge', 'mvCd', 'mvRest', 'mvCtl', 'mvGuard', 'mvGhost', 'mvStun', 'mvBubble', 'mvHeld', 'mvMass', 'mvSum'];
 
   function physicsStep() {
     const was = running;
@@ -91,7 +96,17 @@
   function compareFingerprint(step) {
     const a = B.mine.get(step), b = B.theirs.get(step);
     if (a == null || b == null) return;
-    if (a !== b && !B.desync) { B.desync = true; console.warn('[online] state differs from host at step', step); UI.render(); }
+    if (a === b || B.desync) return;
+    console.warn('[online] state differs from host at step', step); if (B.heals < 2 && !isHost()) return heal(); B.desync = true; UI.render();
+  }
+
+  /* This phone's fight drifted from the host's, or ran ahead while the host was away: fetch all drags and play it again from the first step */
+  function heal() { if (isHost() || !inRoom() || (B.healing && nowMs() - B.healing < 3000)) return; B.healing = nowMs(); sendToHost({ t: 'log?', b: B.id }); }
+  function replay(list) {
+    const rb = Net.room && Net.room.battle; if (!rb || rb.id !== B.id || !running) { B.healing = 0; return; }
+    const tk = Net.tick, heals = B.heals + 1, theirs = new Map(B.theirs), was = paused, to = tk && tk.b === B.id ? Math.min(tk.u, tk.s + Math.max(0, Math.round((nowMs() + (Clock.off || 0) - tk.h) * HZ / 1000 * (tk.p || tk.idle ? 0 : 1)))) : B.step;
+    beginBattle(rb); B.heals = heals; list.forEach(addInput); B.logReady = true; for (const [k, v] of theirs) B.theirs.set(k, v);
+    fastForward(Math.max(0, to)); paused = was; over.classList.add('hide'); if (window.ArenaFXQueue) window.ArenaFXQueue.length = 0; particles = []; waves = []; UI.render();
   }
 
   function readResult() {
@@ -138,31 +153,45 @@
   function releaseLogicalSize() { B.L = 0; applyLogicalSize(); }
   applyLogicalSize();
 
+  /* Keeping to the host's picture. `late` = how many ms this screen shows things later than the host's (from the
+     host's ticks, see onTick). A little of it is made up every frame, so nobody sees it; a big gap is jumped over.
+     Everything done beyond the natural pace is counted in `moved`, so that an older tick is not answered twice. */
+  function follow(want, frame, now) {
+    const p = B.pace ? B.pace(now) : null; if (!p) return want; let n = want;
+    if (p.to != null) n = Math.max(0, Math.min(900, p.to - B.step));                                     // the end is known, or the fight stands still
+    else if (B.late > 750) n = want + Math.min(900, Math.round(B.late * HZ / 1000));                     // joined late, or the tab was hidden
+    else if (B.late < -400) n = 0;
+    else if (Math.abs(B.late) > 10) { B.corr += B.late * HZ / 1000 * (1 - Math.exp(-frame / .13)); const c = Math.trunc(B.corr); B.corr -= c; n = Math.max(0, want + c); }
+    if (p.cap != null) n = Math.max(0, Math.min(n, p.cap - B.step));
+    B.moved += n - want; B.late -= (n - want) * 1000 / HZ; return n;
+  }
+  function trail(now) { const T = B.trail; T.push([B.step, now, B.moved]); if (T.length > 600) T.splice(0, 200); }
+
   const prevLoop = loop;
   loop = function (ts) {
     if (!B.active) return prevLoop(ts);
-    const frame = Math.min(Math.max((ts - last) / 1000 || 0, 0), .05); last = ts;
+    const real = Math.max((ts - last) / 1000 || 0, 0), frame = Math.min(real, MAX_FRAME); last = ts;
+    const now = nowMs(); let moving = false;
     if (running && !paused) {
-      accumulator += frame * (window.ArenaTime?.scale ?? 1);       // big moments run in slow motion on every phone
-      let want = Math.min(Math.floor(accumulator / PHYS_DT), 7);
-      accumulator -= want * PHYS_DT;
-      if (want === 7) accumulator = 0;
-      const pace = B.pace ? B.pace() : null;
-      const target = pace ? pace.target : null;
-      if (target != null) {
-        const lag = target - B.step;
-        if (lag > 360) want = Math.min(lag, 900);            // far behind (joined late, tab was hidden): fast-forward
-        else if (lag > 6) want += Math.min(lag - 6, 5);       // a little behind: catch up gently
-        else if (lag < -10) want = 0;                         // ahead of the host: wait
-        else if (lag < -3) want = Math.min(want, 1);
+      if (now < B.holdUntil) accumulator = 0;                                                               // the start signal is still on its way to the other screens
+      else { moving = true;
+        const pace = window.ArenaTime?.scale ?? 1; accumulator += frame * pace;                             // big moments run in slow motion on every phone
+        let want = Math.min(Math.floor(accumulator / PHYS_DT), MAX_STEPS);
+        accumulator -= want * PHYS_DT; if (want === MAX_STEPS) accumulator = 0;
+        if (real > frame) B.late += Math.min(real - frame, 20) * 1000 * pace;                               // the page stood still for a while
+        want = follow(want, frame, now); if (B.stopAt) want = Math.min(want, B.stopAt - B.step);
+        for (let n = 0; n < want && running; n++) physicsStep();
+        if (B.stopAt && B.step >= B.stopAt && running) hostSetPause(true);
       }
-      if (pace && pace.cap != null) want = Math.max(0, Math.min(want, pace.cap - B.step));
-      for (let n = 0; n < want && running; n++) physicsStep();
       bars();
-    } else { effects(frame); accumulator = 0; }
+    } else { effects(frame); accumulator = 0; if (running && paused) catchPause(); }
     requestAnimationFrame(ts => loop(ts));
     try { drawScene(); } catch (error) { if (!loop.drawError) { loop.drawError = true; console.error(error); } }
+    // the moment that counts is when the picture is finished: a phone that draws slowly works that much ahead
+    const shown = nowMs(); B.at = Math.max(shown, B.holdUntil); if (moving) trail(shown); B.cost += (shown - now + Math.min(real, 1) * 500 - B.cost) * .06;
   };
+  // paused by the host: stop at the very same step
+  function catchPause() { const tk = Net.tick; if (isHost() || !inRoom() || !tk || !tk.p || tk.b !== B.id || !B.logReady) return; for (let n = 0; n < 90 && running && B.step < tk.s; n++) physicsStep(); }
 
   const startHandler = q('#start').onclick;
   const pauseHandler = q('#pause').onclick;
@@ -228,11 +257,11 @@
   /* ---------- starting a battle on this phone ---------- */
   function beginBattle(p) {
     B.active = true; B.id = String(p.id); B.L = Math.max(200, Math.min(1200, Math.round(+p.L) || 600)); B.step = 0; B.ended = false; B.result = null;
-    B.mine.clear(); B.theirs.clear(); B.desync = false;
+    B.mine.clear(); B.theirs.clear(); B.desync = false; B.at = nowMs(); B.holdUntil = 0; B.promised = 0; B.late = B.corr = B.moved = 0; B.trail = []; B.heals = 0; B.healing = 0; B.stopAt = 0;
     B.inputs.clear(); B.inputLog = []; B.inputIds.clear(); B.inSeq = 0;
     Steer.v[0] = [0, 0]; Steer.v[1] = [0, 0]; Input.release();
-    B.logReady = !inRoom() || isHost();
-    if (!B.logReady) { sendToHost({ t: 'log?', b: B.id }); (Net.pendingIn[B.id] || []).forEach(addInput); }
+    B.logReady = !inRoom() || isHost();                     // a guest waits for the host's first tick, which says how many drags there have been
+    if (!B.logReady) (Net.pendingIn[B.id] || []).forEach(addInput);
     Net.pendingIn = {};
     applyMode(p.mode, false);
     writeSide('p1', p.sides.p1, false); writeSide('p2', p.sides.p2, false);
@@ -371,8 +400,9 @@
     id: store.get('spinarena-cid') || ('c' + Math.random().toString(36).slice(2, 10)),
     code: '', mq: null, room: null, tick: null, hostSeen: 0, seatSeen: 0, watchers: new Map(),
     lastRoomAt: 0, roomTimer: 0, tickTimer: 0, presTimer: 0, sideTimer: 0, lastSideJson: '', ready: false,
-    lastHash: null, error: '', closed: false, version: VERSION, pendingIn: {}
+    lastHash: null, error: '', closed: false, version: VERSION, pendingIn: {}, far: new Map()
   };
+  const Clock = { off: null, lag: 0, near: 0, list: [], timer: 0, left: 0 };                                  // how far the host's clock is from ours, and how long a message takes
   store.set('spinarena-cid', Net.id);
   const T = k => ROOT + Net.code + '/' + k;
   const isHost = () => Net.mode === 'host', isGuest = () => Net.mode === 'guest', isWatch = () => Net.mode === 'watch';
@@ -480,10 +510,15 @@
   }
   function readyToggle() { if (isGuest()) guestToggleReady(); else if (isHost()) hostToggleReady(); }
   const myReady = () => isGuest() ? !!Net.ready : !!(Net.room && Net.room.hostReady);
+  // how long a message takes to the player on the red seat (that phone measures it and tells us)
+  const farMs = () => { const f = Net.far.get(Net.room?.seat?.cid); return f && Date.now() - f.at < 40000 ? f.d : 150; };
+  const delaySteps = () => clamp(Math.ceil((farMs() + 150) * HZ / 1000), DELAY[0], DELAY[1]);
   function sendTick() {
     if (!isHost() || !B.active || !Net.room.battle || Net.room.battle.id !== B.id) return;
     if (!running && B.ended) return;
-    const msg = { t: 'tick', b: B.id, s: B.step, p: paused ? 1 : 0 };
+    const lastDrag = B.inputLog[B.inputLog.length - 1], calm = !lastDrag || (B.step - lastDrag.s > 150 && !lastDrag.v[0] && !lastDrag.v[1]);
+    B.promised = Math.max(B.promised, B.step + delaySteps() + (calm && farMs() > 330 ? 60 : 0));          // no drag will take effect at or before this step (a very slow tablet gets more room while nobody drags)
+    const msg = { t: 'tick', b: B.id, s: B.step, p: paused ? 1 : 0, h: Math.round(B.at * 10) / 10, w: Math.round(nowMs() * 10) / 10, u: B.promised, n: B.inSeq, z: B.stopAt };
     if (Net.lastHash) { msg.hs = Net.lastHash[0]; msg.hh = Net.lastHash[1]; }
     Net.mq.publish(T('live'), JSON.stringify(msg));
   }
@@ -492,6 +527,10 @@
     const m = parse(payload); if (!m || typeof m.from !== 'string' || m.from === Net.id) return;
     const room = Net.room, seat = room.seat, from = m.from;
     if (m.t === 'probe') { if (Date.now() - Net.lastRoomAt > 700) publishRoom(true); return; }
+    if (m.t === 'clock') {
+      if (Number.isFinite(m.c)) Net.mq.publish(T('live'), JSON.stringify({ t: 'clock', to: from, c: m.c, h: Math.round(nowMs() * 10) / 10 }));
+      if (m.d >= 0) Net.far.set(from, { d: Math.min(1500, +m.d), at: Date.now() }); return;
+    }
     if (m.t === 'hello') {
       if (m.v !== VERSION) { publishRoom(true); return; }
       const seatFree = !seat || seat.cid === from || (!seat.online && Date.now() - (Net.seatSeen || 0) > 30000);
@@ -556,18 +595,19 @@
       B.active = true; if (room.auto) room.pickDeadline = Date.now() + 10000; UI.render(); return;
     }
     if (room.auto) { room.ready = false; room.hostReady = false; room.pickDeadline = 0; }
-    room.battle = p; room.paused = false;
+    room.battle = p; room.paused = false; B.at = B.holdUntil = nowMs() + clamp(farMs() * 1.3 + 200, 260, 1100);      // both screens launch at the same moment
     publishRoom(true);
     sendTick();
   }
   function hostInput(side, v) {
     if (!B.active || !running || paused || B.ended) return;
-    const ev = { s: B.step + INPUT_DELAY, side, v, id: ++B.inSeq };
+    const ev = { s: Math.max(B.step + delaySteps(), B.promised) + 1, side, v, id: ++B.inSeq };
     B.inputLog.push(ev); addInput(ev);
     Net.mq.publish(T('live'), JSON.stringify({ t: 'in', b: B.id, e: ev, h: B.step }));
   }
   function hostSetPause(v) {
-    paused = v; accumulator = 0;
+    if (v && running && !paused && !B.stopAt) { B.stopAt = B.step + Math.ceil((farMs() + 90) * HZ / 1000); sendTick(); return; }      // announced a moment ahead, so every screen stops at the very same step
+    B.stopAt = 0; paused = v; accumulator = 0;
     q('#pause').textContent = paused ? '繼續' : '暫停';
     Net.room.paused = paused;
     publishRoom(true); sendTick();
@@ -632,7 +672,7 @@
     setUrlRoom(Net.code);
     onGuestMessage(roomT, hit.payload);
     sendHello();
-    clearInterval(Net.presTimer); Net.presTimer = setInterval(guestPresence, 6000);
+    clearInterval(Net.presTimer); Net.presTimer = setInterval(guestPresence, 6000); Clock.off = null; Clock.list = []; askClock(7);
     enterRoomUI();
   }
   function sendToHost(obj) { if (Net.mq) Net.mq.publish(T('c'), JSON.stringify({ ...obj, from: Net.id })); }
@@ -657,12 +697,39 @@
           mq.onstatus = st => { Net.linkOk = st === 'online'; UI.render(); if (st === 'reconnecting') scheduleFailover(); };
           mq.onreconnect = () => sendHello();
           mq.subscribe(T('room')); mq.subscribe(T('live'));
-          Net.linkOk = true; sendHello(); UI.render();
+          Net.linkOk = true; Clock.list = []; sendHello(); askClock(5); UI.render();
           return;
         } catch (_) { }
       }
       scheduleFailover();
     }, 8000);
+  }
+  /* Whose "now" is it? Every device asks the host for its clock. The quickest answers tell how far the two clocks
+     are apart, so a tick says exactly when the host's screen showed a step, not just when the message came in. */
+  function askClock(times = 1) {
+    clearTimeout(Clock.timer); if (Net.mode === 'off' || isHost()) return; if (!inRoom()) { Clock.timer = setTimeout(() => askClock(times), 250); return; } Clock.left = Math.max(Clock.left, times) - 1;
+    sendToHost({ t: 'clock', c: Math.round(nowMs() * 10) / 10, d: Clock.off == null ? -1 : Math.round(Clock.lag + (running ? B.cost : 16)) });
+    Clock.timer = setTimeout(askClock, Clock.left > 0 ? 260 : 3000);
+  }
+  function onClock(m) {
+    const now = nowMs(), rtt = now - m.c, off = m.h - m.c - rtt / 2; if (!(rtt >= 0 && rtt < 6000) || !Number.isFinite(off)) return;
+    let L = Clock.list.filter(q => now - q.at < 90000); const quick = () => L.reduce((a, b) => b.rtt < a.rtt ? b : a);
+    if (L.length && Math.abs(quick().off - off) > (quick().rtt + rtt) / 2 + 40) L = [];                // one of the devices was asleep: start over
+    L.push({ at: now, rtt, off }); if (L.length > 20) L.shift(); Clock.list = L; Clock.off = quick().off; Clock.near = quick().rtt / 2; const r = L.map(q => q.rtt).sort((a, b) => a - b); Clock.lag = r[Math.floor((r.length - 1) * .8)] / 2;
+  }
+  // the host's screen showed step s at its time h: when did ours?
+  function onTick(m) {
+    const now = nowMs(), pv = Net.tick, off = Clock.off ?? (m.w - now + 90), have = B.inputIds.size, same = pv && pv.b === m.b;
+    const tk = Net.tick = { b: m.b, s: +m.s || 0, p: !!m.p, h: +m.h || 0, u: +m.u || 0, n: +m.n || 0, z: +m.z || 0, rx: now, idle: m.w - m.h > 450 };
+    if (!B.active || m.b !== B.id) return;
+    if (tk.n > have) { tk.u = same ? pv.u : B.step; if (now - (B.asked || 0) > 500) { B.asked = now; sendToHost({ t: 'log?', b: B.id }); } }          // a drag got lost on the way
+    else if (!B.logReady) { B.logReady = true; if (tk.s === 0 && tk.h - off - now > 0) B.holdUntil = Math.min(now + 1500, tk.h - off); }                       // the launch signal
+    if (tk.p || tk.idle || (same && (pv.p || pv.idle))) { B.trail = []; B.late = tk.p || tk.idle ? 0 : B.late; if (tk.p || tk.idle) return; }
+    if (now < B.holdUntil || !B.logReady) return;
+    const T = B.trail; let late; if (T.length > 1 && T[0][0] <= tk.s && T[T.length - 1][0] >= tk.s) {
+      let k = T.length - 1; while (k > 0 && T[k - 1][0] >= tk.s) k--; const a = T[Math.max(0, k - 1)], b = T[k], q = b[0] > a[0] ? (tk.s - a[0]) / (b[0] - a[0]) : 1; late = a[1] + (b[1] - a[1]) * q + off - tk.h - (B.moved - a[2] - (b[2] - a[2]) * q) * 1000 / HZ;
+    } else late = now + off - tk.h + (tk.s - B.step) * 1000 / HZ;
+    B.late = Math.abs(late - B.late) > 500 ? late : B.late + (late - B.late) * .5; if (late < -2500 && B.heals < 2) heal();
   }
   function onGuestMessage(topic, payload) {
     if (topic === T('live')) {
@@ -670,15 +737,16 @@
       Net.hostSeen = Date.now();
       if (m.t === 'in' && m.e) {
         if (B.active && m.b === B.id) addInput(m.e); else (Net.pendingIn[m.b] = Net.pendingIn[m.b] || []).push(m.e);
-        if (B.active && m.b === B.id && Net.tick && Net.tick.b === m.b && +m.h > Net.tick.s) { Net.tick.s = +m.h; Net.tick.rx = nowMs(); }
         return;
       }
+      if (m.t === 'clock') { if (m.to === Net.id) onClock(m); return; }
       if (m.t === 'log') {
-        if (B.active && m.b === B.id && !B.logReady) { (Array.isArray(m.list) ? m.list : []).forEach(addInput); B.logReady = true; }
+        if (!B.active || m.b !== B.id || (m.to && m.to !== Net.id && !(Net.tick && Net.tick.n > B.inputIds.size))) return; const list = Array.isArray(m.list) ? m.list : [];
+        if (B.healing) replay(list); else { list.forEach(addInput); if (Net.tick && Net.tick.b === B.id && B.inputIds.size >= Net.tick.n) B.logReady = true; }
         return;
       }
       if (m.t !== 'tick') return;
-      Net.tick = { b: m.b, s: +m.s || 0, p: !!m.p, rx: nowMs() };
+      onTick(m);
       if (B.active && m.b === B.id) {
         if (m.hs) { B.theirs.set(m.hs, m.hh); if (B.theirs.size > 90) B.theirs.delete(B.theirs.keys().next().value); compareFingerprint(m.hs); }
         if (running && !!m.p !== paused) { paused = !!m.p; q('#pause').textContent = paused ? '繼續' : '暫停'; }
@@ -736,20 +804,17 @@
     if (rb.ended && rb.result && B.ended) adoptHostResult(rb.result);
     if (running && room.paused !== paused && !rb.ended) { paused = !!room.paused; q('#pause').textContent = paused ? '繼續' : '暫停'; }
   }
-  B.pace = () => {
+  B.pace = now => {
     if (isHost() || !inRoom()) return null;
     const rb = Net.room && Net.room.battle;
     if (rb && rb.id === B.id && rb.ended && rb.result) {
       if (running && B.step >= rb.result.endStep) { finishFromHost(rb.result); return null; }
-      return B.logReady ? { target: rb.result.endStep, cap: rb.result.endStep } : { target: 0, cap: 0 };
+      const end = rb.result.endStep; return !B.logReady ? { to: B.step, cap: B.step } : end - B.step > 120 ? { to: end, cap: end } : { cap: end };
     }
-    if (!B.logReady) return { target: 0, cap: B.step };          // wait for the drag log of this battle
-    const tk = Net.tick;
-    if (!tk || tk.b !== B.id) return { target: null, cap: B.step + INPUT_DELAY };
-    const age = (nowMs() - tk.rx) / 1000;
-    const cap = tk.s + INPUT_DELAY;
-    if (age > 6) return { target: null, cap: null };            // the host went quiet: keep playing on our own
-    return { target: Math.min(cap, tk.s + (tk.p ? 0 : Math.round(age * HZ))), cap };
+    if (!B.logReady) return { to: B.step, cap: B.step };         // wait for the first tick, or for the drags of this battle
+    const tk = Net.tick; if (!tk || tk.b !== B.id) return { to: B.step, cap: B.step };
+    if (now - tk.rx > 7000) return { cap: null };                // the host went quiet: keep playing on our own
+    const cap = tk.z ? Math.min(tk.u, tk.z) : tk.u; return tk.idle ? { to: Math.max(B.step, tk.s), cap } : { cap };
   };
   // The host's fight ended but this phone's did not (it disagreed somewhere): end it the host's way.
   function finishFromHost(r) {
@@ -1375,7 +1440,7 @@
       else if (!Net.linkOk) { msg = '連線中斷，正在重新連線…'; tone = 'warn'; }
       else if (!hostOnline) { msg = '房主暫時沒有回應，等他回到畫面。'; tone = 'warn'; }
       else if (B.desync && B.active) { msg = '兩邊畫面出現落差，勝負以房主為準。'; tone = 'warn'; }
-      else if (running) msg = paused ? '對戰暫停中，任一方按「繼續」恢復。' : '對戰進行中，兩邊畫面同步。';
+      else if (running) msg = paused ? '對戰暫停中，任一方按「繼續」恢復。' : !isHost() && Net.tick?.idle ? '房主離開了畫面，等他回來就繼續。' : `對戰進行中，兩邊畫面同步${!isHost() && Clock.off != null ? `（網路延遲 ${(Clock.near / 1000).toFixed(2)} 秒，已補償）` : ''}。`;
       else if (room.auto && (isHost() || isGuest())) {
         const other = isHost() ? !!room.ready : !!room.hostReady, mine = myReady();
         const left = room.pickDeadline ? Math.max(0, Math.ceil((room.pickDeadline - (Date.now() + (isHost() ? 0 : (Net.skew || 0)))) / 1000)) : 0;
@@ -1451,7 +1516,7 @@
   /* test hooks (used by the automated multi-phone tests) */
   window.ArenaOnline = {
     version: VERSION, B, Net, fingerprint, beginBattle, physicsStep, readSide, writeSide, applyLogicalSize,
-    hostCreate, joinRoom, leaveRoom, hostStart, render: () => UI.render(), Input,
+    hostCreate, joinRoom, leaveRoom, hostStart, hostInput, render: () => UI.render(), Input,
     role: () => Net.mode, mySide, canStart: () => isHost() ? hostCanStart() : '', toggleReady: () => readyToggle(),
     ready: () => myReady(), auto: () => !!(inRoom() && Net.room && Net.room.auto), matchStart, matchCancel, rematch, Match, CPU, MatchScreen,
     pickLeft: () => { const r = Net.room; return r && r.auto && r.pickDeadline ? Math.max(0, Math.ceil((r.pickDeadline - (Date.now() + (isHost() ? 0 : (Net.skew || 0)))) / 1000)) : 0; },

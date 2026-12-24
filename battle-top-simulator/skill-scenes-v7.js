@@ -3,7 +3,7 @@
    skill-stage-v7.js. Skills that last (taiji field, frozen time, vortex …) keep their props alive exactly as
    long as the state does, so what you see is what the skill is really doing. */
 (() => {
-  const S = window.__stage; if (!S) return; delete window.__stage;
+  const S = window.__stage; if (!S) return; delete window.__stage; window.ArenaStageKit = S;                // the moves use the same tools
   const { X, palOf, foeOf, aim, slow, look, alive, teamOf, u, now, liftOf, quake, ghost, jaws, splash } = S, V5 = window.ArenaSkillFx5, old = window.ArenaSkillModels || {}, A3 = window.Arena3D, F7 = window.ArenaForge;
   const { TAU, INC, UP, rnd, rgba, clamp, lerp, easeOut, easeIn, smooth, back, glow, spark, shower, puff, dustRing, flutter, front, ribbon, slash, bolt, mark, actor, scene, after, PALETTE, reduced } = X, { sin, cos, abs, min, max, hypot, atan2, PI } = Math;
   const hold = (a, on) => { if (on) a.dur = a.age + 1; else if (a.dur > a.age + a.out) a.dur = a.age + a.out; }, dirOf = t => atan2(t.vy || 0, t.vx || 1), fast = t => hypot(t.vx || 0, t.vy || 0);
@@ -57,6 +57,7 @@
     for (let i = 0; i < n; i++) arm(x, y, i / n * TAU + rnd(.5), R * rnd(.65, 1.1), rnd(2.2, 3.4), 1);
     mark({ life, draw(p, al) { ctx.lineCap = ctx.lineJoin = 'round'; const grow = easeOut(p * 7); for (const [k, css, o, add] of [[1.7, 'rgba(3,3,8,.80)', 1, 0], [.95, hotCss, (1 - p) * .85, 1], [.36, coreCss, (1 - p) * (1 - p), 1]]) { if (o <= .02) continue; ctx.globalCompositeOperation = add ? 'lighter' : 'source-over'; ctx.globalAlpha = al * o; ctx.strokeStyle = css; for (const s of L) { const m = max(1, Math.round(grow * (s.length - 1))); for (let j = 1; j <= m; j++) { ctx.lineWidth = max(.35, (s[j - 1][2] + s[j][2]) * .5 * k); ctx.beginPath(); ctx.moveTo(s[j - 1][0], s[j - 1][1]); ctx.lineTo(s[j][0], s[j][1]); ctx.stroke(); } } } } });
   }
+  S.cracks = cracks;
   const lava = (x, y, R, life = 2.2, n = 9) => cracks(x, y, R, life, n, 'rgba(255,74,22,.95)', 'rgba(255,226,150,1)');
   SC.rage = (t, st) => {
     const r = t.r, foe = t.rageSkillTarget && alive(t.rageSkillTarget) ? t.rageSkillTarget : foeOf(t), pal = palOf(t, { dark: '#2a1518', a: '#ff5a3c' });
@@ -230,7 +231,7 @@
   function pump() { if (!window.ArenaUpdate && performance.now() < 6000) return void setTimeout(pump, 120); ticking = false; const f = jobs.shift(); if (!f) return; try { f(); } catch (e) { console.error(e); } if (jobs.length) { ticking = true; idle(pump); } }
   function warm(c) {
     if (!c || !A3.ok) return; const kind = c.splitTop ? 'twin' : c.skyPouncer ? 'sky' : c.charmAura || c.charmEngine ? 'charm' : c.rageEngine ? 'rage' : c.adaptiveMorph ? 'morph' : c.taijiV2 ? 'taiji' : c.sevenSword ? 'sword' : c.timeStopEngine ? 'chrono' : c.juggernautEngine ? 'colossus' : c.counterTarget === 'wizardRod' ? 'breaker' : c.shape === 'wooden' ? 'wooden' : '';
-    jobs.push(() => F7.modelFor({ c }), () => F7.modelFor({ c }, false)); for (const n of [...(NEEDS[kind] || []), ...(BY_SHAPE[c.shape] || [])]) jobs.push(() => X.model(n));
+    jobs.push(() => F7.modelFor({ c }), () => F7.modelFor({ c }, false)); for (const n of new Set([...(NEEDS[kind] || []), ...(BY_SHAPE[c.shape] || []), ...(window.ArenaMovesFx?.needs(c) || [])])) jobs.push(() => X.model(n));
     if (kind === 'morph') for (const m of ['swift', 'aegis', 'viper', 'reaper']) jobs.push(() => F7.modelFor({ c, morphMode: m }, false));
     if (kind === 'twin') jobs.push(() => F7.modelFor({ c: { ...c, combo: 'Split Core・Free Point', shape: 'twinNovaChild', splitTop: false, primary: c.secondary, secondary: c.primary, accent: '#fff6be', metal: '#dcecff' } }, false));
     if (!ticking) { ticking = true; idle(pump); }

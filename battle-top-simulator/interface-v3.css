@@ -141,6 +141,9 @@ h1{
   color:#f5f7ff;
 }
 .row input[type=text]:hover,.row select:hover,select:hover{border-color:rgba(255,255,255,.23)}
+/* the same dark menus in every browser: without this some draw their own light box under our light text */
+body .row select,body select,body .relay-mode-control select,body .relay-reserve-select{-webkit-appearance:none!important;appearance:none!important;color-scheme:dark;padding-right:30px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.8 6 6.2l4.5-4.4' fill='none' stroke='%23dbe7ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important;background-size:12px 8px!important}
+select option{background:#0c1424;color:#eef4ff}
 .row input[type=range]{height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
 .v{font-family:var(--display);font-size:13px;letter-spacing:.04em}
 .combo-box{margin:8px 0 11px;padding:9px 10px;border-radius:11px;border-color:rgba(255,255,255,.11);background:linear-gradient(135deg,rgba(255,255,255,.052),rgba(255,255,255,.022));font-size:10px;color:#9ba9c1}

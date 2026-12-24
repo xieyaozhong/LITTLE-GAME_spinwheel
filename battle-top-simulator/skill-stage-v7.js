@@ -123,6 +123,7 @@
     }, over(s) { if (!s.tr || s.tr.length < 3) return; ctx.globalCompositeOperation = 'lighter'; const n = s.tr.length; for (let i = 1; i < n; i++) { const q = i / n, a = s.tr[i - 1], b = s.tr[i]; ctx.lineCap = 'round'; const f = 1 - q * q * q * q; ctx.strokeStyle = rgba(P, q * q * .42 * f * s.hot); ctx.lineWidth = t.r * 1.4 * q; ctx.beginPath(); ctx.moveTo(a[0], a[1] - 2.6); ctx.lineTo(b[0], b[1] - 2.6); ctx.stroke(); ctx.strokeStyle = rgba('#ffffff', q * q * .5 * f * s.hot); ctx.lineWidth = t.r * .30 * q; ctx.stroke(); } }, end() { riding.delete(t); } });
   }
   function onEvent(e, call, throttle) {
+    if (e.type[0] === 'm' && e.type[1] === 'v') { try { window.ArenaMovesFx?.event(e, call, throttle); } catch (err) { console.error(err); } return true; }
     if (e.type === 'hit') { onHit(e); if (e.tier === 3 && throttle('heavy', 1500)) call('重擊！', e.x, e.y - 40, '#ffe08a', 1); return true; }
     if (e.type === 'tick') { shower(e.x, e.y, 9, atan2(e.ux, -e.uy), 1.4, 5, 60, 190, ['#fff3cf', '#ffc66a'], .4, 1.1); return true; }
     if (e.type === 'scrape') { shower(e.x, e.y, 1, atan2(-e.uy, -e.ux), .7, 2, 40, 130, ['#ffd27a', '#ff9b3a'], .35, 1, .7); return true; }

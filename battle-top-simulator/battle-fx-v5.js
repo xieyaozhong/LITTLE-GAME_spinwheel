@@ -36,6 +36,7 @@
     while (queue.length) {
       const e = queue.shift(), a = e.a, b = e.b;
       if (window.ArenaStageFx && window.ArenaStageFx.event(e, call, throttle)) { if (e.type === 'burst' || e.type === 'out') done.add(a); continue; }   // the 3D stage shows it
+      if (e.type[0] === 'm' && e.type[1] === 'v') { window.ArenaMovesFx?.simple?.(e, call, throttle); continue; }                                // without it a move still says its name
       if (e.type === 'hit') {
         const tx = -e.uy, ty = e.ux, rel = e.rel || [0, 0], along = rel[0] * tx + rel[1] * ty, side = along >= 0 ? 1 : -1;
         const n = e.tier === 3 ? 26 : e.tier === 2 ? 16 : 8, speed = 90 + e.impact * .9;

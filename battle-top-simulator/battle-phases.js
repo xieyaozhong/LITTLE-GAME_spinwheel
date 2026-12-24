@@ -2,7 +2,7 @@
    - Stage 1 shows the pickers (your own top online, both tops offline) and hides the arena.
    - Stage 2 hides everything but the arena, the energy bars and pause/fullscreen.
    - Stage 3 is a full-screen results card: winner, how and when, the score, and per-side stats
-     (spin left, burst damage, clashes, heavy hits, top impact, spin stolen, lunges, skills used),
+     (spin left, burst damage, clashes, heavy hits, top impact, spin stolen, lunges, moves used and broken),
      with 再戰一場 and 換陀螺.
    The stage follows the game state, so a battle started by the host or a rematch moves every phone
    along together. Purely interface: nothing here touches the battle. */
@@ -34,7 +34,7 @@
       <div class="result-actions"><button type="button" class="result-again">再戰一場</button><button type="button" class="result-change">換陀螺</button><button type="button" class="result-match" hidden>找真人</button></div>
     </div>`;
   document.body.appendChild(screen);
-  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=2'; document.head.appendChild(style);
+  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=3'; document.head.appendChild(style);
 
   /* ---------- switching ---------- */
   function setPhase(p) {
@@ -118,7 +118,7 @@
       return {
         names, c: last?.c || list[0]?.c, stop: last && !last.out && !last.burst ? last.stoppedAt || 0 : 0, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
         peakBurst: Math.round(max('peakBurst')), clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
-        stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: names.reduce((s, n) => s + (skills.get(n) || 0), 0)
+        stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: names.reduce((s, n) => s + (skills.get(n) || 0), 0) + sum('moves'), breaks: sum('breaks')
       };
     });
     // a photo finish: both ran out of spin, so say by how much the winner outlasted the other
@@ -149,7 +149,7 @@
     const rows = [
       ['結局', s => s.fate], ['剩餘轉速', s => s.energy + '%', s => s.energy], ['爆裂損傷', s => s.peakBurst + '%', s => s.peakBurst, true],
       ['交鋒次數', s => s.clashes, s => s.clashes], ['重擊', s => s.heavy, s => s.heavy], ['最大衝擊', s => s.maxImpact, s => s.maxImpact],
-      ['搶到轉速', s => s.stolen, s => s.stolen], ['衝刺', s => s.lunges, s => s.lunges], ['技能發動', s => s.skills, s => s.skills]
+      ['搶到轉速', s => s.stolen, s => s.stolen], ['衝刺', s => s.lunges, s => s.lunges], ['出招', s => s.skills, s => s.skills], ['破招', s => s.breaks, s => s.breaks]
     ];
     screen.querySelector('.result-table').innerHTML = `
       <div class="rt-head"><span class="b">${esc(r.sides[0].names.join('・') || '藍方')}</span><span></span><span class="r">${esc(r.sides[1].names.join('・') || '紅方')}</span></div>

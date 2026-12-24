@@ -223,7 +223,7 @@
   const VERT = `
 attribute vec3 aPos; attribute vec4 aNor, aA, aB;
 uniform mat4 uM; uniform vec4 uView; uniform vec4 uTile; uniform vec3 uPal[8];
-varying vec3 vO, vNo, vBase; varying vec4 vA, vB; varying float vTint; varying vec2 vS;
+varying vec3 vO, vNo, vBase; varying vec4 vA, vB; varying float vTint, vZ; varying vec2 vS;
 invariant gl_Position;
 void main(){
   vec4 w = uM * vec4(aPos, 1.);
@@ -231,10 +231,10 @@ void main(){
   vec2 s = vec2(w.x, w.y * uView.y - w.z * uView.x) * k + uTile.xy;
   gl_Position = vec4(s.x * uTile.z, -s.y * uTile.z, -dep * .22, 1.);
   int slot = int(aA.x * 255. + .5);
-  vS = w.xy; vBase = uPal[slot]; vO = aPos; vNo = aNor.xyz; vTint = aNor.w;
+  vS = w.xy; vZ = w.z; vBase = uPal[slot]; vO = aPos; vNo = aNor.xyz; vTint = aNor.w;
   vA = aA; vB = vec4(aB.x, aB.y, floor(aB.z * 255. + .5), aB.w);
 }`;
-  const CUT = `uniform vec4 uCut; void cut(vec3 o){ if (uCut.w > .5) { float l = length(o.xy); if (l > .02 && dot(o.xy / l, uCut.xy) < uCut.z + .05 * sin(l * 23. + o.z * 9.)) discard; } }`;   // a broken-off sector of a top
+  const CUT = `uniform vec4 uCut; uniform float uFloor; varying float vZ; void cut(vec3 o){ if (vZ < uFloor) discard; if (uCut.w > .5) { float l = length(o.xy); if (l > .02 && dot(o.xy / l, uCut.xy) < uCut.z + .05 * sin(l * 23. + o.z * 9.)) discard; } }`;   // what is still below the floor; a broken-off sector of a top
   const FRAG_DEPTH = `precision highp float; varying vec3 vO; ${CUT} void main(){ cut(vO); gl_FragColor = vec4(0.); }`;
   const FRAG = `
 precision highp float;
@@ -344,7 +344,7 @@ void main(){
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('shader: ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
     ['aPos', 'aNor', 'aA', 'aB'].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('link: ' + gl.getProgramInfoLog(p));
-    const u = {}; for (const n of ['uM', 'uR', 'uView', 'uTile', 'uPal', 'uCol', 'uRel', 'uTint', 'uRim', 'uFx', 'uFx2', 'uTime', 'uOut', 'uCut', 'uHgt', 'uSh', 'uPx']) u[n] = gl.getUniformLocation(p, n) || gl.getUniformLocation(p, n + '[0]');
+    const u = {}; for (const n of ['uM', 'uR', 'uView', 'uTile', 'uPal', 'uCol', 'uRel', 'uTint', 'uRim', 'uFx', 'uFx2', 'uTime', 'uOut', 'uCut', 'uFloor', 'uHgt', 'uSh', 'uPx']) u[n] = gl.getUniformLocation(p, n) || gl.getUniformLocation(p, n + '[0]');
     return { p, u };
   }
   function boot() {
@@ -424,7 +424,7 @@ void main(){
     const v = j.view || {}, inc = v.inc ?? .38, K = max(1, j.K || 1), zoom = (v.zoom || 1) / (v.half || 1.42), fx = j.fx || {};
     for (let i = 0; i < 8; i++) PAL.set(toLin(j.pal[i]), i * 3);
     const solid = K === 1 && (fx.alpha ?? 1) >= 1 && !(fx.holo > 0);
-    const setup2 = P => { gl.useProgram(P.p); gl.uniform4f(P.u.uView, sin(inc), cos(inc), v.persp ?? .10, K > 2 ? 4 : STEPS); gl.uniform4f(P.u.uTile, v.ox || 0, v.oy || 0, zoom, 0); };
+    const setup2 = P => { gl.useProgram(P.p); gl.uniform4f(P.u.uView, sin(inc), cos(inc), v.persp ?? .10, K > 2 ? 4 : STEPS); gl.uniform4f(P.u.uTile, v.ox || 0, v.oy || 0, zoom, 0); gl.uniform1f(P.u.uFloor, j.floor ?? -99); };
     setup2(S.depth); setup2(S.main); const U = S.main.u;
     gl.uniform3fv(U.uPal, PAL); gl.uniform1i(U.uCol, 0); gl.uniform1i(U.uRel, 1); gl.uniform1i(U.uHgt, 2); gl.uniform1f(U.uSh, o.hgt ? j.shade ?? 1 : 0); gl.uniform1f(U.uTime, j.time || 0); gl.uniform1f(U.uOut, 1 / K); gl.uniform1f(U.uPx, j.size * .5 * zoom);
     const c4 = (loc, css, a) => { const q = css ? toLin(css) : [0, 0, 0]; gl.uniform4f(loc, q[0], q[1], q[2], css ? a : 0); };
