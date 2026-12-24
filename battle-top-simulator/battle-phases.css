@@ -92,6 +92,7 @@ body.phase-result .arena{filter:saturate(.6) brightness(.6)}
 .result-note{margin:-4px 0 10px;color:#ffe1a0;font-size:12px}
 .result-actions{display:grid;grid-template-columns:1.4fr 1fr;gap:8px}
 .result-actions.three{grid-template-columns:1.3fr 1fr 1fr}
+.result-actions button{padding-inline:6px;white-space:nowrap}
 .result-actions button{min-height:48px;border-radius:14px;border:1px solid #ffffff22;background:#ffffff0d;color:#eef4ff;font-weight:900;font-size:15px;cursor:pointer}
 .result-again{background:linear-gradient(115deg,#4be0ff,#6df5b5 55%,#ddff8c)!important;color:#041015!important;border:0!important}
 .result-again:disabled{background:#2a3650!important;color:#b9c6dd!important}
