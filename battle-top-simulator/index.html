@@ -48,7 +48,7 @@
   +'<scr'+'ipt src="physics-fx-v6.js?v=3"></scr'+'ipt>'
   +'<scr'+'ipt src="fx-kit-v7.js?v=4"></scr'+'ipt><scr'+'ipt src="skill-stage-v7.js?v=3"></scr'+'ipt><scr'+'ipt src="skill-scenes-v7.js?v=3"></scr'+'ipt><scr'+'ipt src="moves-fx-v9.js?v=1"></scr'+'ipt>'
   +'<scr'+'ipt src="impact-v8.js?v=1"></scr'+'ipt><scr'+'ipt src="arena-sound-v1.js?v=3"></scr'+'ipt>'
-  +'<scr'+'ipt src="online-det.js?v=1"></scr'+'ipt><scr'+'ipt src="online-battle.js?v=10"></scr'+'ipt><scr'+'ipt src="battle-phases.js?v=6"></scr'+'ipt><scr'+'ipt src="moves-ui-v9.js?v=1"></scr'+'ipt><scr'+'ipt src="arena-director-v7.js?v=6"></scr'+'ipt><scr'+'ipt src="app-update.js?v=10"></scr'+'ipt>';
+  +'<scr'+'ipt src="online-det.js?v=1"></scr'+'ipt><scr'+'ipt src="online-battle.js?v=10"></scr'+'ipt><scr'+'ipt src="battle-phases.js?v=7"></scr'+'ipt><scr'+'ipt src="moves-ui-v9.js?v=1"></scr'+'ipt><scr'+'ipt src="arena-director-v7.js?v=6"></scr'+'ipt><scr'+'ipt src="app-update.js?v=11"></scr'+'ipt>';
  // the loading card stays on top until the last script has run and the first model is drawn, so nobody sees (or taps) a half-built page
  const cover='<div id="boot"><style>'+document.getElementById('bootcss').textContent+'</style>'+document.getElementById('boot').innerHTML+'</div>'
   +'<scr'+'ipt>(()=>{const b=document.getElementById("boot"),t0=performance.now();let done=0;const i=setInterval(()=>{const t=performance.now();if(window.ArenaUpdate&&!done)done=t;const ok=done&&(!document.documentElement.classList.contains("forging")||t-done>700);if(!ok&&t-t0<9000)return;clearInterval(i);b.classList.add("gone");setTimeout(()=>b.remove(),420)},30)})()</scr'+'ipt>';

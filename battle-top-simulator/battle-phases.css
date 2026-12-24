@@ -19,13 +19,27 @@ body.phase-battle .btns{grid-template-columns:1fr auto!important}
 body.phase-battle .online-box{margin:8px 0 0;padding:2px 8px;border-color:#ffffff12;background:#ffffff05}
 body.phase-battle .online-box .online-head{display:none}
 body.phase-battle .online-box .online-msg{margin:0;padding:5px 4px;background:none;text-align:center;font-size:12px}
+/* an installed app reaches under the status bar and the notch: keep them free */
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+@media(max-width:840px){.btns{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}}
+/* … held upright, names, arena, moves, state, score and buttons fit on one screen; on a short screen the title goes first, then the arena gives way.
+   svh, not dvh: the arena must not change size while the browser's bars slide in and out */
+@media(orientation:portrait){
+  body.phase-battle{--rest:300px}
+  body.phase-battle .app{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  body.phase-battle .arena-shell{max-width:min(740px,calc(100vh - var(--rest) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));margin-inline:auto}
+  @supports(height:100svh){body.phase-battle .arena-shell{max-width:min(740px,calc(100svh - var(--rest) - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}}
+}
+@media(orientation:portrait) and (min-width:601px){body.phase-battle{--rest:320px}}
+@media(orientation:portrait) and (min-aspect-ratio:49/100){body.phase-battle header{display:none}}
+@media(orientation:portrait) and (max-height:600px){body.phase-battle{--rest:252px}body.phase-battle .score{display:none}}
 /* … on a tablet held sideways, a laptop or a phone on its side the arena takes the whole height and the rest stands beside it, so nothing has to be scrolled */
-@media(orientation:landscape) and (min-width:640px) and (max-height:1010px){
+@media(orientation:landscape) and (min-width:640px) and (max-height:1180px){
   body.phase-battle header{display:none}
   body.phase-battle .app{padding:8px 10px}
   body.phase-battle .center{max-width:none}
-  body.phase-battle .center>.card:first-child{--a:min(calc(100vh - 84px),calc(100vw - 370px),880px);display:grid;grid-template-columns:minmax(0,1fr) var(--a) minmax(0,1fr);grid-template-rows:auto auto auto 1fr auto;column-gap:14px;align-items:start;padding:7px 12px}
-  @supports(height:100dvh){body.phase-battle .center>.card:first-child{--a:min(calc(100dvh - 84px),calc(100vw - 370px),880px)}}
+  body.phase-battle .center>.card:first-child{--a:min(calc(100vh - 84px - env(safe-area-inset-top)),calc(100vw - 370px - env(safe-area-inset-left) - env(safe-area-inset-right)),880px);display:grid;grid-template-columns:minmax(0,1fr) var(--a) minmax(0,1fr);grid-template-rows:auto auto auto 1fr auto;column-gap:14px;align-items:start;padding:7px 12px}
+  @supports(height:100svh){body.phase-battle .center>.card:first-child{--a:min(calc(100svh - 84px - env(safe-area-inset-top)),calc(100vw - 370px - env(safe-area-inset-left) - env(safe-area-inset-right)),880px)}}
   body.phase-battle .hud{grid-column:1/-1;grid-row:1;margin:0 0 6px}
   body.phase-battle .arena-shell{grid-column:2;grid-row:2/6;width:100%;max-width:none;margin:0;box-sizing:border-box}
   body.phase-battle .mv-hud{display:contents!important}

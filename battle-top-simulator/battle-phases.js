@@ -36,7 +36,7 @@
       <div class="result-actions"><button type="button" class="result-again">再戰一場</button><button type="button" class="result-change">換陀螺</button><button type="button" class="result-match" hidden>找真人</button></div>
     </div>`;
   document.body.appendChild(screen);
-  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=3'; document.head.appendChild(style);
+  const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = 'battle-phases.css?v=4'; document.head.appendChild(style);
 
   /* ---------- switching ---------- */
   function setPhase(p) {
@@ -53,7 +53,7 @@
     if (p === 'battle') fitArena();
     if (p === 'battle') {
       const shell = q('.arena-shell');
-      requestAnimationFrame(() => { try { shell?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { } });
+      requestAnimationFrame(() => { try { if (document.documentElement.scrollHeight - innerHeight < 70) scrollTo(0, 0); else shell?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { } });
     } else if (p === 'select') {
       requestAnimationFrame(() => {
         const role = A()?.role?.(), mine = role === 'guest' ? '#p2' : role === 'host' ? '#p1' : null;
