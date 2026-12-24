@@ -14,7 +14,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261224a';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261224b';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
   const PICK_MS = 30000;                    // matched rooms: time to pick before the battle starts by itself
@@ -70,7 +70,7 @@
     return (h >>> 0).toString(36);
   }
   const PHYS_KEYS = ['index', 'teamIndex', 'x', 'y', 'vx', 'vy', 'omega', 'spin', 'angle', 'energy', 'burstMeter', 'tilt', 'tiltVel',
-    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits'];
+    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits', 'wtH', 'wtV', 'wtSkid'];
 
   function physicsStep() {
     const was = running;
@@ -129,7 +129,7 @@
     const L = B.L || ARENA_L;
     const css = cv.getBoundingClientRect().width;
     W = H = L; outerR = Math.min(W, H) * .445; innerR = outerR * .72;
-    dpr = Math.min(devicePixelRatio || 1, 2);
+    dpr = window.ArenaPixelRatio ? window.ArenaPixelRatio(css) : Math.min(devicePixelRatio || 1, 2);
     if (css > 10) { cv.width = Math.round(css * dpr); cv.height = Math.round(css * dpr); }   // hidden arena: keep the last pixel size
     const s = (css > 10 ? css : cv.width / dpr) / L;
     ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);

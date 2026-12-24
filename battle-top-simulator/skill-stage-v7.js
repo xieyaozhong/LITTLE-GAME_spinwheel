@@ -9,7 +9,7 @@
   const { TAU, INC, UP, rnd, rgba, clamp, lerp, easeOut, easeIn, smooth, back, glow, spark, shower, puff, dustRing, flutter, front, ribbon, slash, bolt, mark, define, actor, scene, after, PALETTE, reduced } = X;
   const { sin, cos, abs, min, max, sqrt, hypot, atan2, PI } = Math, { Mat, shape, core, blade, ridge, slab, round6, cone, plate, fan, pol, on, star, disc, polyPath, leaf } = K;
   const teamOf = t => t?.teamIndex ?? (t?.index ? 1 : 0), alive = t => !!t && !t.out && !t.burst, u = v => clamp(+v || 0, 0, 1), now = () => X.clock;
-  const liftOf = t => (t?.c?.skyPouncer ? (t.skyJumpHeight || 0) * 24 : 0) / UP + (t?.colossusJumpHeight ? t.colossusJumpHeight * t.r * 1.6 : 0) / UP;
+  const liftOf = t => (t?.c?.skyPouncer ? (t.skyJumpHeight || 0) * 24 : 0) / UP + (t?.colossusJumpHeight ? t.colossusJumpHeight * t.r * 1.6 : 0) / UP + (t?.wtH || 0) * .6 / UP;
   const foeOf = t => { let b = null, bd = 1e9; for (const o of tops) if (o !== t && alive(o) && teamOf(o) !== teamOf(t)) { const d = hypot(o.x - t.x, o.y - t.y); if (d < bd) { bd = d; b = o; } } return b; };
   const aim = (t, o) => o ? atan2(o.y - t.y, o.x - t.x) : atan2(t.vy || 0, t.vx || 1), slow = (ms, s, out) => window.ArenaTime?.slow(ms, s, out), look = (...a) => window.ArenaCamera?.look(...a);
   const palOf = (t, extra) => PALETTE({ ...t.c, ...extra }), quake = v => { shake = max(shake, v); };
@@ -99,10 +99,10 @@
   /* contact: hot sparks along the blades, a flare, a soft pressure front; heavier hits bring the element in */
   let lastStrike = 0;
   function onHit(e) {
-    const a = e.a, b = e.b, tx = -e.uy, ty = e.ux, rel = e.rel || [0, 0], side = rel[0] * tx + rel[1] * ty >= 0 ? 1 : -1, base = atan2(ty * side, tx * side), n = e.tier === 3 ? 30 : e.tier === 2 ? 18 : 9, v = 70 + e.impact * .62, h = 9, r = a?.r || 22;
+    const a = e.a, b = e.b, tx = -e.uy, ty = e.ux, rel = e.rel || [0, 0], side = rel[0] * tx + rel[1] * ty >= 0 ? 1 : -1, base = atan2(ty * side, tx * side), n = e.tier === 3 ? 40 : e.tier === 2 ? 22 : 9, v = 70 + e.impact * .72, h = 9, r = a?.r || 22;
     shower(e.x, e.y, h, base, 1.0, n, v * .4, v * 1.25, ['#fff3cf', '#ffc66a', '#ff8f3a'], .55, 1.4, 1.1); shower(e.x, e.y, h, base + PI, .9, n * .5, v * .25, v * .8, ['#fff3cf', '#ffb055'], .45, 1.2, .9);
     const k = [0, .55, .85, 1.25][e.tier], ph = rnd(TAU);
-    scene({ dur: .09 + e.tier * .035, over(s) { const p = s.t / s.dur, q = 1 - p, L = r * 2.1 * k; ctx.globalCompositeOperation = 'lighter'; glow(e.x, e.y - h * UP, r * 1.5 * k * (.7 + p * .6), '#ffd08a', q); glow(e.x, e.y - h * UP, r * .7 * k, '#ffffff', q); ctx.translate(e.x, e.y - h * UP); ctx.rotate(base); ctx.fillStyle = rgba('#ffffff', q); for (const [l, w, d] of [[L, r * .09, 0], [L * .5, r * .07, PI / 2]]) { ctx.save(); ctx.rotate(d); ctx.beginPath(); ctx.moveTo(-l, 0); ctx.lineTo(0, -w); ctx.lineTo(l, 0); ctx.lineTo(0, w); ctx.fill(); ctx.restore(); } } });
+    if (window.ArenaImpact) window.ArenaImpact.blast(e.x, e.y - h * UP, r * k, base, e.tier); else scene({ dur: .09 + e.tier * .035, over(s) { const p = s.t / s.dur, q = 1 - p, L = r * 2.1 * k; ctx.globalCompositeOperation = 'lighter'; glow(e.x, e.y - h * UP, r * 1.5 * k * (.7 + p * .6), '#ffd08a', q); glow(e.x, e.y - h * UP, r * .7 * k, '#ffffff', q); ctx.translate(e.x, e.y - h * UP); ctx.rotate(base); ctx.fillStyle = rgba('#ffffff', q); for (const [l, w, d] of [[L, r * .09, 0], [L * .5, r * .07, PI / 2]]) { ctx.save(); ctx.rotate(d); ctx.beginPath(); ctx.moveTo(-l, 0); ctx.lineTo(0, -w); ctx.lineTo(l, 0); ctx.lineTo(0, w); ctx.fill(); ctx.restore(); } } });
     if (e.tier >= 2) { front(e.x, e.y, r * .3, r * (1.3 + e.tier * .5), '#ffe2b0', .26 + e.tier * .05, .24, .5); dustRing(e.x, e.y, 4, 60 + e.tier * 22, e.tier * 4, '#9aa9bf', .20, .55); }
     if (e.tier === 3) {
       const A = a && b ? (abs(a.vx * e.ux + a.vy * e.uy) + (a.c.a || 0) * .6 >= abs(b.vx * e.ux + b.vy * e.uy) + (b.c.a || 0) * .6 ? a : b) : a, B = A === a ? b : a, dir = atan2(e.uy, e.ux) + (A === a ? 0 : PI);

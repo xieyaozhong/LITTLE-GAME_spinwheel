@@ -68,8 +68,8 @@
     for (const a of actors) {
       const al = alphaOf(a); if (al < .02 || a.s < .5) continue;
       if (a.top) {                                                            // a real top (or a piece of one) thrown through the air
-        const f7 = window.ArenaForge, m7 = f7.modelFor(a.top); if (!m7) continue; const h7 = m7.half, sz = clamp(Math.ceil(a.s * 2 * h7 * px / 8) * 8, 32, BIG); a.top.angle = (a.bodyAngle || 0) + a.rot; a.top.precession = a.prec;
-        const j = f7.jobOf(a.top, { size: sz, inc: INC, half: h7, lean: a.lean, K: 1, oy: .45 * UP, chip: a.top.angle, time: clock, fx: { glow: a.glow, alpha: a.fade === 'light' ? 1 : al, holo: a.holo, rim: a.rim, rimA: a.rimA, tint: a.tint || null, tintA: a.tintA || 0, crack: a.crack || 0, ice: a.ice || 0 } }); if (!j) continue; j.pivot = .45; j.cut = a.cut || null;
+        const f7 = window.ArenaForge, m7 = f7.modelFor(a.top, false); if (!m7) continue; const h7 = m7.half, sz = clamp(Math.ceil(a.s * 2 * h7 * px / 8) * 8, 32, BIG); a.top.angle = (a.bodyAngle || 0) + a.rot; a.top.precession = a.prec;
+        const j = f7.jobOf(a.top, { size: sz, inc: INC, fine: false, half: h7, lean: a.lean, K: 1, oy: .45 * UP, chip: a.top.angle, time: clock, fx: { glow: a.glow, alpha: a.fade === 'light' ? 1 : al, holo: a.holo, rim: a.rim, rimA: a.rimA, tint: a.tint || null, tintA: a.tintA || 0, crack: a.crack || 0, ice: a.ice || 0 } }); if (!j) continue; j.pivot = .45; j.cut = a.cut || null;
         if (a.hidePart || a.onlyPart) { const p0 = j.pose; j.pose = (p, q, f) => { p0(p, q, f); if (p.name === a.hidePart || (a.onlyPart && p.name !== a.onlyPart)) q.hide = true; }; }
         jobs.push(j); shot.push([a, j, a.s * h7, al]); continue;
       }
@@ -130,7 +130,8 @@
     for (const f of floats) { if (f.kind === 'ember') continue; shapeFloat(f, clamp(f.life / .5, 0, 1)); }
     ctx.globalCompositeOperation = 'lighter'; drawFronts(false); for (const p of puffs) if (p.add) { const q = p.life / p.max; glow(p.x, p.y - p.h * UP, p.r * lerp(p.grow, 1, q), p.css, p.a * q); }
     drawRibbons(); for (const f of floats) if (f.kind === 'ember') { const q = f.life / f.max; glow(f.x, f.y - f.h * UP, f.s * 2.4, f.css, q); glow(f.x, f.y - f.h * UP, f.s * .8, '#fff4d8', q); }
-    ctx.lineCap = 'round'; for (const s of sparks) { const q = s.life / s.max, y = s.y - s.h * UP, l = .022; ctx.strokeStyle = q > .72 ? '#fffaf0' : rgba(s.css, min(1, q * 1.7)); ctx.lineWidth = s.w * (.45 + q * .75); ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x - s.vx * l, y - (s.vy - s.vh * UP) * l); ctx.stroke(); }
+    // sparks: a thin white-hot head and a longer, dimmer tail in the colour it cools down to
+    ctx.lineCap = 'round'; const fine = 1 / Math.sqrt(window.ArenaCamera?.z || 1); for (const s of sparks) { const q = s.life / s.max, y = s.y - s.h * UP, l = .034, dx = s.vx * l, dy = (s.vy - s.vh * UP) * l, w = s.w * fine * (.35 + q * .6), a = min(1, q * 1.8); ctx.strokeStyle = rgba(s.css, a * .55); ctx.lineWidth = w * 1.25; ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x - dx, y - dy); ctx.stroke(); ctx.strokeStyle = q > .5 ? `rgba(255,252,240,${a})` : rgba(s.css, a); ctx.lineWidth = w * .8; ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x - dx * .42, y - dy * .42); ctx.stroke(); }
     ctx.globalCompositeOperation = 'source-over'; ctx.restore();
   }
   window.ArenaKit = { TAU, INC, UP, rnd, rgba, clamp, lerp, easeOut, easeIn, smooth, back, glow, spark, shower, puff, dustRing, flutter, front, ribbon, slash, bolt, mark, define, model, actor, scene, after, clear, floorPass, overPass, drawProps, PALETTE, reduced, coarse, get clock() { return clock; }, lists: { sparks, puffs, floats, fronts, ribbons, marks, actors, scenes } };

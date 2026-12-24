@@ -3,7 +3,8 @@
      parts), finds smooth normals, bakes soft contact shadows, and packs everything into one buffer.
    - Paint: a colour map and a relief map per top (engraving, embossing, glowing lines) drawn with the 2D
      canvas and laid over the upper faces.
-   - Shader: studio lighting for metal, paint, plastic, glass, wood, stone, pearl and hot metal.
+   - Shader: studio lighting for metal, paint, plastic, glass, wood, stone, pearl and hot metal. A height map of
+     every model lets its parts throw real shadows on each other and darkens the gaps between them.
    - Spin: every frame a fast top is drawn at several moments of the exposure and averaged, so the blur is
      the real blur of the moving blades, not a trick.
    Drawing goes to a hidden canvas; the game copies the finished picture into its own canvas. */
@@ -14,6 +15,7 @@
   const SLOT = { metal: 0, primary: 1, secondary: 2, accent: 3, dark: 4, a: 5, b: 6, white: 7 };
   const MODE = { plain: 0, wood: 1, stone: 2, glass: 3, pearl: 4, hot: 5, brushed: 6, carbon: 7 };
   const DECAL = 1.12;                                 // half width of the painted square, in blade radii
+  const HMAX = .95, STEPS = matchMedia('(pointer:coarse)').matches ? 7 : 10;      // tallest height the shadow map holds; how finely the shadows are traced
 
   /* ------------------------------------------------ materials ------------------------------------------------ */
   const mat = (slot, o = {}) => ({ slot: SLOT[slot] ?? 0, metal: 0, rough: .4, glow: 0, coat: 0, mode: 0, decal: 0, tint: 0, ...o });
@@ -33,9 +35,14 @@
     carbon: (slot = 'dark', o) => mat(slot, { metal: .2, rough: .36, coat: .9, mode: MODE.carbon, ...o })
   };
 
+  /* edges catch the light: the bevel of a painted or plastic plate is a shade brighter and smoother than its face */
+  const lit = new Map();
+  function bright(m) { if (m.metal > .8 || m.glow > .3 || m.mode && m.mode !== MODE.wood) return m; let e = lit.get(m); if (!e) { e = { ...m, tint: clamp((m.tint || 0) + .20, -1, 1), rough: max(.12, m.rough * .7) }; lit.set(m, e); if (lit.size > 400) lit.clear(); } return e; }
+
   /* ------------------------------------------------ the forge ------------------------------------------------ */
   class Forge {
-    constructor() { this.P = []; this.T = []; this.mats = []; this.parts = []; this.stack = [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]]; this.flip = 1; this.group = 0; this.creases = [40]; this.begin('body'); }
+    /* k < 1 builds a lighter mesh of the same thing: fewer steps round every curve */
+    constructor(k = 1) { this.k = k; this.P = []; this.T = []; this.mats = []; this.parts = []; this.stack = [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]]; this.flip = 1; this.group = 0; this.creases = [40]; this.begin('body'); }
     newGroup(deg) { this.creases[++this.group] = deg; }
     begin(name, anim = 'spin', opts = {}) { this.end(); this.cur = { name, anim, from: this.T.length, ...opts }; return this; }
     end() { if (this.cur) { this.cur.to = this.T.length; if (this.cur.to > this.cur.from) this.parts.push(this.cur); this.cur = null; } }
@@ -67,13 +74,14 @@
       return grid;
     }
     lathe(profile, seg = 48, at = [0, 0, 0], crease = 36) {
+      if (this.k < 1) seg = max(min(seg, 5), round(seg * this.k));
       const A = Array.from({ length: seg }, (_, i) => i / seg * TAU);
       return this.loft(A, profile.map(([r, z, m]) => ({ r: max(r, .0004), z: z + at[2], m, x: at[0], y: at[1] })), { crease });
     }
-    dome(x, y, z, r, h, m, seg = 20, rows = 5) { const p = [[r, z, m]]; for (let i = 1; i <= rows; i++) { const a = i / rows * Math.PI / 2; p.push([r * cos(a), z + h * sin(a), m]); } return this.lathe(p, seg, [x, y, 0]); }
-    ball(x, y, z, r, m, seg = 16, rows = 9) { const p = []; for (let i = 0; i <= rows; i++) { const a = -Math.PI / 2 + i / rows * Math.PI; p.push([r * cos(a), z + r * sin(a), m]); } return this.lathe(p, seg, [x, y, 0]); }
+    dome(x, y, z, r, h, m, seg = 20, rows = 5) { if (this.k < 1) rows = max(min(rows, 2), round(rows * this.k)); const p = [[r, z, m]]; for (let i = 1; i <= rows; i++) { const a = i / rows * Math.PI / 2; p.push([r * cos(a), z + h * sin(a), m]); } return this.lathe(p, seg, [x, y, 0]); }
+    ball(x, y, z, r, m, seg = 16, rows = 9) { if (this.k < 1) rows = max(4, round(rows * this.k)); const p = []; for (let i = 0; i <= rows; i++) { const a = -Math.PI / 2 + i / rows * Math.PI; p.push([r * cos(a), z + r * sin(a), m]); } return this.lathe(p, seg, [x, y, 0]); }
     bolt(x, y, z, r, m, inner = m) { this.lathe([[r, z, m], [r, z + r * .45, m], [r * .82, z + r * .62, m], [r * .46, z + r * .62, inner], [r * .40, z + r * .30, inner], [0, z + r * .30, inner]], 6, [x, y, 0]); return this; }
-    torus(R, r, z, m, seg = 64, rows = 10, squash = 1) { const p = []; for (let i = 0; i <= rows; i++) { const a = -Math.PI / 2 + i / rows * TAU; p.push([R + r * cos(a), z + r * squash * sin(a), m]); } return this.lathe(p, seg); }
+    torus(R, r, z, m, seg = 64, rows = 10, squash = 1) { if (this.k < 1) rows = max(5, round(rows * this.k)); const p = []; for (let i = 0; i <= rows; i++) { const a = -Math.PI / 2 + i / rows * TAU; p.push([R + r * cos(a), z + r * squash * sin(a), m]); } return this.lathe(p, seg); }
 
     /* bevelled plate from a polygon [[x, y], …]. z1 may be a function (x, y) for sloped tops */
     plate(pts, z0, z1, m, { bevel = .02, side = m, edge = null, floor: under = false } = {}) {
@@ -86,7 +94,7 @@
         const nx = -(ay + by), ny = ax + bx, nl = hypot(nx, ny) || 1, dot = max(.45, (nx / nl) * -ay + (ny / nl) * ax);
         const d = min(bevel / dot, al * .48, bl * .48); return [q[0] + nx / nl * d, q[1] + ny / nl * d];
       });
-      const ms = this.mid(side), me = this.mid(edge || m), mt = this.mid(m);
+      const ms = this.mid(side), me = this.mid(edge || bright(m)), mt = this.mid(m);
       const lo = p.map(q => this.pt(q[0], q[1], z0)), hi = p.map(q => this.pt(q[0], q[1], top(q[0], q[1]) - bevel)), cap = ins.map(q => this.pt(q[0], q[1], top(q[0], q[1])));
       for (let i = 0; i < n; i++) { const k = (i + 1) % n; this.quad(lo[i], lo[k], hi[k], hi[i], ms); this.quad(hi[i], hi[k], cap[k], cap[i], me); }
       for (const [a, b, c] of earcut(ins)) this.tri(cap[a], cap[b], cap[c], mt);
@@ -103,6 +111,7 @@
     }
     /* spine helper: a curve through [[x, y, z, w, h], …] resampled smoothly; the lateral axis follows it */
     spine(pts, steps = 14) {
+      if (this.k < 1) steps = max(4, round(steps * this.k));
       const out = [], n = pts.length, at = (i, k) => pts[clamp(i, 0, n - 1)][k];
       const ev = f => { const i = min(n - 2, floor(f)), t = f - i; return [0, 1, 2, 3, 4].map(k => { const a = at(i - 1, k), b = at(i, k), c = at(i + 1, k), d = at(i + 2, k); return .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); }); };
       for (let s = 0; s <= steps; s++) { const f = s / steps * (n - 1), q = ev(f), a = ev(max(0, f - .02)), b = ev(min(n - 1, f + .02)), dx = b[0] - a[0], dy = b[1] - a[1], l = hypot(dx, dy) || 1; out.push({ x: q[0], y: q[1], z: q[2], ax: -dy / l, ay: dx / l, w: max(.0015, q[3]), h: max(.0015, q[4]) }); }
@@ -110,26 +119,35 @@
     }
 
     /* normals, contact shadows, packing */
-    finish() {
+    finish(res = 192) {
       this.end();
       const P = this.P, T = this.T, nT = T.length, lims = this.creases.map(d => cos(d * Math.PI / 180));
-      const ids = new Int32Array(P.length / 3), seen = new Map(); let nid = 0;
-      for (let i = 0; i < ids.length; i++) { const k = (round(P[i * 3] * 3000) + 20000) * 1.6e9 + (round(P[i * 3 + 1] * 3000) + 20000) * 40000 + round(P[i * 3 + 2] * 3000) + 20000; let v = seen.get(k); if (v === undefined) { v = nid++; seen.set(k, v); } ids[i] = v; }
-      const N = new Float32Array(nT * 3), A = new Float32Array(nT), adj = Array.from({ length: nid }, () => []);
+      // corners at the same place share an id (open hash table: far quicker than a Map for tens of thousands of points)
+      const nP = P.length / 3, ids = new Int32Array(nP), qx = new Int32Array(nP), qy = new Int32Array(nP), qz = new Int32Array(nP); let nid = 0, cap = 1024; while (cap < nP * 2) cap *= 2; const table = new Int32Array(cap).fill(-1);
+      for (let i = 0; i < nP; i++) { const x = qx[i] = Math.round(P[i * 3] * 3000), y = qy[i] = Math.round(P[i * 3 + 1] * 3000), z = qz[i] = Math.round(P[i * 3 + 2] * 3000); let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (cap - 1), j; while ((j = table[h]) >= 0 && (qx[j] !== x || qy[j] !== y || qz[j] !== z)) h = h + 1 & cap - 1; if (j < 0) { table[h] = i; ids[i] = nid++; } else ids[i] = ids[j]; }
+      const N = new Float32Array(nT * 3), A = new Float32Array(nT), head = new Int32Array(nid).fill(-1), next = new Int32Array(nT * 3);       // the triangles round every point, as linked lists
       for (let t = 0; t < nT; t++) {
         const [a, b, c] = T[t], ax = P[b * 3] - P[a * 3], ay = P[b * 3 + 1] - P[a * 3 + 1], az = P[b * 3 + 2] - P[a * 3 + 2], bx = P[c * 3] - P[a * 3], by = P[c * 3 + 1] - P[a * 3 + 1], bz = P[c * 3 + 2] - P[a * 3 + 2];
         const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = sqrt(nx * nx + ny * ny + nz * nz); A[t] = l;
-        if (l > 1e-9) { N[t * 3] = nx / l; N[t * 3 + 1] = ny / l; N[t * 3 + 2] = nz / l; for (const v of [a, b, c]) adj[ids[v]].push(t); }
+        if (l > 1e-9) { N[t * 3] = nx / l; N[t * 3 + 1] = ny / l; N[t * 3 + 2] = nz / l; for (let k = 0; k < 3; k++) { const i = ids[T[t][k]], e = t * 3 + k; next[e] = head[i]; head[i] = e; } }
       }
       // height map of the assembled top, for soft contact shadows
-      const G = 112, H = new Float32Array(G * G).fill(-1), s = G / (2 * DECAL), gx = x => (x + DECAL) * s;
-      for (let t = 0; t < nT; t++) {
-        if (A[t] < 1e-9) continue; const [a, b, c] = T[t], x0 = gx(P[a * 3]), y0 = gx(P[a * 3 + 1]), x1 = gx(P[b * 3]), y1 = gx(P[b * 3 + 1]), x2 = gx(P[c * 3]), y2 = gx(P[c * 3 + 1]), d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2); if (abs(d) < 1e-6) continue;
-        for (let y = max(0, floor(min(y0, y1, y2))); y <= min(G - 1, max(y0, y1, y2)); y++) for (let x = max(0, floor(min(x0, x1, x2))); x <= min(G - 1, max(x0, x1, x2)); x++) {
-          const u = ((y1 - y2) * (x + .5 - x2) + (x2 - x1) * (y + .5 - y2)) / d, v = ((y2 - y0) * (x + .5 - x2) + (x0 - x2) * (y + .5 - y2)) / d, w = 1 - u - v;
-          if (u >= -.05 && v >= -.05 && w >= -.05) { const z = u * P[a * 3 + 2] + v * P[b * 3 + 2] + w * P[c * 3 + 2], i = y * G + x; if (z > H[i]) H[i] = z; }
+      const G = res, H = new Float32Array(G * G).fill(-1), s = G / (2 * DECAL), gx = x => (x + DECAL) * s, fixed = new Uint8Array(nT); let rest = null; for (const p of this.parts) if (p.flat) fixed.fill(2, p.from, p.to);                // `flat` parts (thin rings, light lines) throw none at all
+      for (const p of this.parts) if (p.anim === 'spin' && !p.at) fixed.fill(1, p.from, p.to);       // moving parts (hands, wings, swords …) throw no baked shadow
+      for (const now of [1, 0]) { if (!now) rest = H.slice(); for (let t = 0; t < nT; t++) {
+        if (A[t] < 1e-9 || fixed[t] !== now || N[t * 3 + 2] < .02) continue;                                        // only what faces up can be the highest
+        const tr = T[t], a = tr[0] * 3, b = tr[1] * 3, c = tr[2] * 3, x0 = (P[a] + DECAL) * s, y0 = (P[a + 1] + DECAL) * s, x1 = (P[b] + DECAL) * s, y1 = (P[b + 1] + DECAL) * s, x2 = (P[c] + DECAL) * s, y2 = (P[c + 1] + DECAL) * s, d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2); if (d < 1e-6 && d > -1e-6) continue;
+        const z0 = P[a + 2], z1 = P[b + 2], z2 = P[c + 2], ux = (y1 - y2) / d, uy = (x2 - x1) / d, vx = (y2 - y0) / d, vy = (x0 - x2) / d, xa = Math.max(0, Math.floor(Math.min(x0, x1, x2))), xb = Math.min(G - 1, Math.max(x0, x1, x2)), yb = Math.min(G - 1, Math.max(y0, y1, y2)), gu = ux * (z0 - z2) + vx * (z1 - z2);
+        for (let y = Math.max(0, Math.floor(Math.min(y0, y1, y2))); y <= yb; y++) {
+          let u = ux * (xa + .5 - x2) + uy * (y + .5 - y2), v = vx * (xa + .5 - x2) + vy * (y + .5 - y2), z = z2 + u * (z0 - z2) + v * (z1 - z2), i = y * G + xa;
+          for (let x = xa; x <= xb; x++, i++, u += ux, v += vx, z += gu) if (u >= -.05 && v >= -.05 && u + v <= 1.05 && z > H[i]) H[i] = z;
         }
-      }
+      } }
+      // the same map smoothed: tells the shader what sticks out and what lies in a gap
+      const soft = new Float32Array(G * G); { const rad = max(2, round(G * .026)), tmp = new Float32Array(G * G); for (let i = 0; i < soft.length; i++) soft[i] = max(0, rest[i]); for (let pass = 0; pass < 2; pass++) for (const [src, dst, di, dj] of [[soft, tmp, 1, G], [tmp, soft, G, 1]]) for (let j = 0; j < G; j++) { let sum = 0; for (let k = -rad; k <= rad; k++) sum += src[j * dj + clamp(k, 0, G - 1) * di]; for (let i = 0; i < G; i++) { dst[j * dj + i * di] = sum / (rad * 2 + 1); sum += src[j * dj + min(G - 1, i + rad + 1) * di] - src[j * dj + max(0, i - rad) * di]; } } }
+      // two light passes over the hard map: without them the outline of a shadow shows the steps of its pixels
+      for (let pass = 0, tmp = new Float32Array(G * G); pass < 2; pass++) for (const [src, dst, di, dj] of [[rest, tmp, 1, G], [tmp, rest, G, 1]]) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const q = j * dj + i * di; dst[q] = (max(0, src[i ? q - di : q]) + 2 * max(0, src[q]) + max(0, src[i < G - 1 ? q + di : q])) / 4; }
+      const map = new Uint8Array(G * G * 4); for (let i = 0; i < H.length; i++) { map[i * 4] = clamp(round(max(0, rest[i]) / HMAX * 255), 0, 255); map[i * 4 + 1] = clamp(round(soft[i] / HMAX * 255), 0, 255); map[i * 4 + 3] = 255; }
       const height = (x, y) => { const i = floor(gx(x)), j = floor(gx(y)); return i < 0 || j < 0 || i >= G || j >= G ? -1 : H[j * G + i]; };
       const shade = (x, y, z, nx, ny, nz) => {
         let o = 0; const px = x + nx * .03, py = y + ny * .03, pz = z + nz * .02;
@@ -144,7 +162,7 @@
           if (A[t] < 1e-9) continue; const tr = T[t], fx = N[t * 3], fy = N[t * 3 + 1], fz = N[t * 3 + 2], lim = lims[tr[4]];
           for (let k = 0; k < 3; k++) {
             const v = tr[k], id = ids[v]; let nx = 0, ny = 0, nz = 0;
-            for (const o of adj[id]) { if (T[o][4] !== tr[4]) continue; const d = N[o * 3] * fx + N[o * 3 + 1] * fy + N[o * 3 + 2] * fz; if (d >= lim) { nx += N[o * 3] * A[o]; ny += N[o * 3 + 1] * A[o]; nz += N[o * 3 + 2] * A[o]; } }
+            for (let e = head[id]; e >= 0; e = next[e]) { const o = (e / 3) | 0; if (T[o][4] !== tr[4]) continue; const d = N[o * 3] * fx + N[o * 3 + 1] * fy + N[o * 3 + 2] * fz; if (d >= lim) { nx += N[o * 3] * A[o]; ny += N[o * 3 + 1] * A[o]; nz += N[o * 3 + 2] * A[o]; } }
             const l = sqrt(nx * nx + ny * ny + nz * nz) || 1; nx = round(nx / l * 127); ny = round(ny / l * 127); nz = round(nz / l * 127);
             const key = ((((id * 256 + nx + 128) * 256 + ny + 128) * 256 + nz + 128) * 64 + tr[3]) ;
             let q = verts.get(key);
@@ -160,7 +178,7 @@
         i8[o + 12] = nor[i * 3]; i8[o + 13] = nor[i * 3 + 1]; i8[o + 14] = nor[i * 3 + 2]; i8[o + 15] = round((m.tint || 0) * 127);
         u8[o + 16] = m.slot; u8[o + 17] = b(m.metal); u8[o + 18] = b(m.rough); u8[o + 19] = b(m.glow); u8[o + 20] = b(ao[i]); u8[o + 21] = b(m.coat); u8[o + 22] = m.mode; u8[o + 23] = b(m.decal);
       }
-      return { buf, index: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), verts: nv, tris: idx.length / 3, parts: this.parts.map(({ name, anim, start, count, ...r }) => ({ name, anim, start, count, ...r })) };
+      return { map, res: G, buf, index: nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), verts: nv, tris: idx.length / 3, parts: this.parts.map(({ name, anim, start, count, ...r }) => ({ name, anim, start, count, ...r })) };
     }
   }
   /* ear clipping for the small polygons used here */
@@ -220,7 +238,10 @@ void main(){
   const FRAG_DEPTH = `precision highp float; varying vec3 vO; ${CUT} void main(){ cut(vO); gl_FragColor = vec4(0.); }`;
   const FRAG = `
 precision highp float;
-uniform sampler2D uCol, uRel; uniform mat3 uR; uniform vec4 uView, uTint, uRim, uFx, uFx2; uniform float uTime, uOut;
+#define HU ${(0.5 / DECAL).toFixed(5)}
+#define HM ${HMAX.toFixed(2)}
+#define STEPS ${STEPS}
+uniform sampler2D uCol, uRel, uHgt; uniform float uSh; uniform mat3 uR; uniform vec4 uView, uTint, uRim, uFx, uFx2; uniform float uTime, uOut, uPx;
 varying vec3 vO, vNo, vBase; varying vec4 vA, vB; varying float vTint; varying vec2 vS;
 ${CUT}
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -231,8 +252,8 @@ float box(vec3 r, vec3 k, vec2 s, float w){ vec3 x = normalize(cross(k, vec3(.02
 vec3 env(vec3 r, float ro){
   float w = .03 + ro * .55;
   vec3 c = mix(vec3(.016, .021, .036), vec3(.125, .155, .215), smoothstep(-.45, 1., r.z));
-  c *= 1. - .55 * exp(-pow((r.z - .30) / (.20 + ro * .5), 2.));
-  c += vec3(1., .97, .91) * box(r, vec3(-.515, -.618, .594), vec2(.40, .19), w) * mix(3.6, 1.05, ro);
+  float lo = (r.z - .30) / (.20 + ro * .5); c *= 1. - .55 * exp(-lo * lo);
+  c += vec3(1., .97, .91) * box(r, vec3(-.515, -.618, .594), vec2(.36, .12), w) * mix(2.9, .74, ro);
   c += vec3(.60, .79, 1.) * box(r, vec3(.780, -.312, .543), vec2(.085, .55), w) * mix(2.2, .62, ro);
   c += vec3(1., .64, .36) * box(r, vec3(.262, .873, .411), vec2(.44, .10), w) * mix(1.5, .45, ro);
   c += vec3(.52, .62, .95) * box(r, vec3(-.86, .40, .30), vec2(.10, .34), w) * mix(1.1, .35, ro);
@@ -268,20 +289,32 @@ void main(){
     }
   }
   vec3 V = vec3(0., uView.x, uView.y), N = normalize(uR * no); if (dot(N, V) < 0.) N = -N;
-  float nv = clamp(dot(N, V), .02, 1.); vec3 Nr = N;
-  if (mode > 5.5 && mode < 6.5) { vec3 T = normalize(uR * vec3(-vO.y, vO.x, 0.)), B = normalize(cross(T, V)); Nr = normalize(mix(N, normalize(cross(B, T)), .52)); if (dot(Nr, V) < 0.) Nr = -Nr; ro *= .9 + .25 * noise(vec2(r * 150., 3.)); }
+  float nv = clamp(dot(N, V), .02, 1.); vec3 Nr = N, cone = vec3(0.);
+  if (mode > 5.5 && mode < 6.5) { vec3 T = normalize(uR * vec3(-vO.y, vO.x, 0.)), B = normalize(cross(T, V)); Nr = normalize(mix(N, normalize(cross(B, T)), .52)); if (dot(Nr, V) < 0.) Nr = -Nr; float f1 = smoothstep(70., 170., uPx), f2 = smoothstep(170., 380., uPx), turned = .5 + (noise(vec2(r * 18., 5.)) - .5) * .40 * (1. - f1) + (noise(vec2(r * 150., 3.)) - .5) * .62 * f1 + (noise(vec2(r * 390., 7.)) - .5) * .55 * f2; ro *= .86 + .28 * turned; base *= .94 + .12 * turned;
+    vec3 h1 = normalize(vec3(-.471, -.565, .677) + V), h2 = normalize(vec3(.262, .873, .411) + V), h3 = normalize(vec3(.780, -.312, .543) + V); float t1 = dot(T, h1), t2 = dot(T, h2), t3 = dot(T, h3); t1 = max(1. - t1 * t1, .0001); t2 = max(1. - t2 * t2, .0001); t3 = max(1. - t3 * t3, .0001);
+    cone = (vec3(1., .97, .92) * (pow(t1, 7.) * .34 + pow(t1, 34.) * .72) * pow(max(dot(N, h1), .0001), 5.) + vec3(1., .74, .48) * pow(t2, 24.) * .26 * pow(max(dot(N, h2), .0001), 5.) + vec3(.62, .80, 1.) * pow(t3, 26.) * .34 * pow(max(dot(N, h3), .0001), 5.)) * (.70 + .60 * turned); }
   if (mode > 3.5 && mode < 4.5) { float ph = nv * 1.15 + r * .55 + ang * .16 + uTime * .05; vec3 ir = .5 + .5 * cos(6.2832 * (ph + vec3(0., .33, .67))); base = mix(base, base * .35 + ir * ir * .85, .62); }
-  vec3 R = normalize(reflect(-V, Nr) + vec3(vS * .46, 0.)), L = vec3(-.471, -.565, .677); float nl = max(dot(N, L), 0.);
+  vec3 L = vec3(-.471, -.565, .677); float sun = 1.;
+  if (uSh > .01) {                                 // shadows of the parts on each other, and dark gaps between them
+    float cav = clamp((vO.z - texture2D(uHgt, vO.xy * HU + .5).g * HM) * 12., -1., 1.); ao *= 1. + min(cav, 0.) * .50; base *= 1. + max(cav, 0.) * .16 * metal; ro *= 1. - max(cav, 0.) * .22 * metal;
+    vec3 l = L * uR; if (l.z > .15) {
+      vec2 d = l.xy / l.z * 1.35; float room = clamp(HM - vO.z, 0., .44); vec3 p = vO + no * .012;
+      for (int i = 0; i < STEPS; i++) { if (float(i) >= uView.w) break; float q = (float(i) + .55) / uView.w, t = room * q * sqrt(q), h = texture2D(uHgt, (p.xy + d * t) * HU + .5).r * HM; sun = min(sun, 1. - clamp((h - p.z - t - .010) / (.014 + t * .24), 0., 1.)); }
+      sun = mix(1., sun, uSh);
+    }
+    base *= mix(1., .80 + .34 * smoothstep(.44, .60, vO.z), (1. - metal) * uSh);      // coloured parts: deeper at the foot, clear at the top
+  }
+  vec3 R = normalize(reflect(-V, Nr) + vec3(vS * .46, 0.)); float nl = max(dot(N, L), 0.) * sun;
   vec3 F0 = mix(vec3(.045), base, metal), F = F0 + (max(vec3(1. - ro), F0) - F0) * pow(1. - nv, 5.);
   vec3 sky = mix(vec3(.09, .08, .09), vec3(.21, .25, .32), N.z * .5 + .5);
-  float fall = clamp(1.02 - dot(vS, vec2(.471, .565)) * .30, .5, 1.4), wrap = max(0., dot(N, L) * .78 + .22) * fall;
+  float fall = clamp(1.02 - dot(vS, vec2(.471, .565)) * .30, .5, 1.4), wrap = max(0., dot(N, L) * .78 + .22) * fall * mix(.34, 1., sun);
   vec3 dif = base * (1. - metal) * (sky * ao + vec3(1.05, 1., .94) * .98 * wrap * (.30 + .70 * ao) + vec3(1., .62, .36) * .16 * max(dot(N, vec3(.262, .873, .411)), 0.));
-  float so = clamp(ao * 1.15 - .05 + (1. - ao) * nv * .2, 0., 1.);
-  vec3 spec = env(R, ro) * F * so;
-  vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.), a2 = ro * ro; a2 *= a2; float dn = nh * nh * (a2 - 1.) + 1.; spec += F * min(a2 / (3.1416 * dn * dn), 9.) * nl * .55 * so;
+  float so = clamp(ao * 1.15 - .05 + (1. - ao) * nv * .2, 0., 1.) * mix(.46, 1., sun);
+  vec3 spec = (env(R, ro) + cone * mix(.45, 1., sun)) * F * so;
+  vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.), a2 = ro * ro; a2 *= a2; float dn = nh * nh * (a2 - 1.) + 1.; spec += F * min(a2 / (3.1416 * dn * dn), 7.) * nl * .42 * so;
   vec3 c = dif + spec;
   if (metal > .5) c += base * sky * .10 * ao;
-  if (coat > .01) { float fc = coat * (.05 + .95 * pow(1. - nv, 5.)); c = c * (1. - fc * .6) + env(normalize(reflect(-V, N) + vec3(vS * .46, 0.)), .06) * fc * 1.5 * so; }
+  if (coat > .01) { float fc = coat * (.05 + .95 * pow(1. - nv, 5.)); c = c * (1. - fc * .6) + min(env(normalize(reflect(-V, N) + vec3(vS * .60, 0.)), .06), vec3(2.2)) * fc * 1.15 * so; }
   if (mode > 2.5 && mode < 3.5) {                  // glass / crystal: light gathers at the edges and deep inside
     float ed = pow(1. - nv, 1.4); vec3 rf = refract(-V, N, .68); float inner = .5 + .5 * sin(dot(rf, vec3(9., 7., 13.)) + fbm(vO.xy * 5. + rf.xy * 1.4) * 5.5);
     vec3 deep = base * base * .42, lit = base * 1.02 + .015; c = mix(deep, lit, clamp(ed * .9 + inner * inner * .55 + wrap * .22, 0., 1.)) + env(R, .05) * (.16 + .8 * pow(1. - nv, 4.)); }
@@ -311,7 +344,7 @@ void main(){
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('shader: ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
     ['aPos', 'aNor', 'aA', 'aB'].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('link: ' + gl.getProgramInfoLog(p));
-    const u = {}; for (const n of ['uM', 'uR', 'uView', 'uTile', 'uPal', 'uCol', 'uRel', 'uTint', 'uRim', 'uFx', 'uFx2', 'uTime', 'uOut', 'uCut']) u[n] = gl.getUniformLocation(p, n) || gl.getUniformLocation(p, n + '[0]');
+    const u = {}; for (const n of ['uM', 'uR', 'uView', 'uTile', 'uPal', 'uCol', 'uRel', 'uTint', 'uRim', 'uFx', 'uFx2', 'uTime', 'uOut', 'uCut', 'uHgt', 'uSh', 'uPx']) u[n] = gl.getUniformLocation(p, n) || gl.getUniformLocation(p, n + '[0]');
     return { p, u };
   }
   function boot() {
@@ -346,10 +379,12 @@ void main(){
     const gl = S.gl, m = built.mesh, o = { parts: m.parts, tris: m.tris, verts: m.verts, type: m.index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bytes: m.index.BYTES_PER_ELEMENT };
     o.vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, o.vbo); gl.bufferData(gl.ARRAY_BUFFER, m.buf, gl.STATIC_DRAW);
     o.ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.index, gl.STATIC_DRAW);
-    if (built.painter) { o.col = texture(built.painter.colour); o.rel = texture(built.painter.relief); }
+    if (built.skin) { o.skin = built.skin; o.skin.n++; o.col = o.skin.col; o.rel = o.skin.rel; }                                      // shares the paint of its finer or lighter twin
+    else if (built.painter) { o.col = texture(built.painter.colour); o.rel = texture(built.painter.relief); o.skin = { col: o.col, rel: o.rel, n: 1 }; }
+    if (built.shade && m.map) { const t = o.hgt = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.res, m.res, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.map); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
     return o;
   }
-  function release(o) { const gl = S.gl; if (!gl || S.lost) return; gl.deleteBuffer(o.vbo); gl.deleteBuffer(o.ibo); if (o.col) { gl.deleteTexture(o.col); gl.deleteTexture(o.rel); } }
+  function release(o) { const gl = S.gl; if (!gl || S.lost) return; gl.deleteBuffer(o.vbo); gl.deleteBuffer(o.ibo); if (o.skin && --o.skin.n <= 0) { gl.deleteTexture(o.col); gl.deleteTexture(o.rel); } if (o.hgt) gl.deleteTexture(o.hgt); }
 
   const M4 = new Float32Array(16), M3 = new Float32Array(9), PAL = new Float32Array(24);
   function ensure(w, h) { const cv = S.canvas; if (cv.width < w || cv.height < h) { cv.width = max(cv.width, w); cv.height = max(cv.height, Math.ceil(h / 256) * 256); S.gen++; } }
@@ -385,13 +420,13 @@ void main(){
     gl.bindBuffer(gl.ARRAY_BUFFER, o.vbo); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.ibo);
     for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 24, 12); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 24, 16); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 24, 20);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.col || S.noCol); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, o.rel || S.noRel);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.col || S.noCol); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, o.rel || S.noRel); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.hgt || S.noCol);
     const v = j.view || {}, inc = v.inc ?? .38, K = max(1, j.K || 1), zoom = (v.zoom || 1) / (v.half || 1.42), fx = j.fx || {};
     for (let i = 0; i < 8; i++) PAL.set(toLin(j.pal[i]), i * 3);
     const solid = K === 1 && (fx.alpha ?? 1) >= 1 && !(fx.holo > 0);
-    const setup2 = P => { gl.useProgram(P.p); gl.uniform4f(P.u.uView, sin(inc), cos(inc), v.persp ?? .10, 0); gl.uniform4f(P.u.uTile, v.ox || 0, v.oy || 0, zoom, 0); };
+    const setup2 = P => { gl.useProgram(P.p); gl.uniform4f(P.u.uView, sin(inc), cos(inc), v.persp ?? .10, K > 2 ? 4 : STEPS); gl.uniform4f(P.u.uTile, v.ox || 0, v.oy || 0, zoom, 0); };
     setup2(S.depth); setup2(S.main); const U = S.main.u;
-    gl.uniform3fv(U.uPal, PAL); gl.uniform1i(U.uCol, 0); gl.uniform1i(U.uRel, 1); gl.uniform1f(U.uTime, j.time || 0); gl.uniform1f(U.uOut, 1 / K);
+    gl.uniform3fv(U.uPal, PAL); gl.uniform1i(U.uCol, 0); gl.uniform1i(U.uRel, 1); gl.uniform1i(U.uHgt, 2); gl.uniform1f(U.uSh, o.hgt ? j.shade ?? 1 : 0); gl.uniform1f(U.uTime, j.time || 0); gl.uniform1f(U.uOut, 1 / K); gl.uniform1f(U.uPx, j.size * .5 * zoom);
     const c4 = (loc, css, a) => { const q = css ? toLin(css) : [0, 0, 0]; gl.uniform4f(loc, q[0], q[1], q[2], css ? a : 0); };
     c4(U.uTint, fx.tint, fx.tintA || 0); c4(U.uRim, fx.rim, fx.rimA || 0);
     gl.uniform4f(U.uFx, fx.glow ?? 1, fx.crack || 0, fx.heat || 0, fx.flash || 0); gl.uniform4f(U.uFx2, fx.ice || 0, fx.alpha ?? 1, fx.holo || 0, fx.seed || 0);

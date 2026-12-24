@@ -1,6 +1,7 @@
 /* Top render V7 — puts the solid models into the game.
    Each frame every top in the arena is drawn once by the 3D renderer (with its real lean, spin blur, damage,
-   heat, frost, charm glow …) and copied into the battle canvas where the old picture used to go. The panel
+   heat, frost, charm glow …) and copied into the battle canvas where the old picture used to go. A top that is
+   thrown off the floor is drawn at its real height, while its shadow (its own outline) stays down. The panel
    previews turn slowly and can be spun with a finger. Without WebGL the 2D models stay in place.
    Nothing here touches the physics. */
 (() => {
@@ -47,9 +48,31 @@
   }
   function fxOf(t, v) {
     return {
-      flash: u(t.ixHitFlash) * .34 + u(t.skillClashPulse) * .10, crack: u(((t.burstMeter || 0) - 38) / 62), heat: v.heat, ice: v.ice, glow: v.glow,
+      flash: (window.ArenaImpact ? window.ArenaImpact.heat(t) * .60 : u(t.ixHitFlash) * .34) + u(t.skillClashPulse) * .10, crack: u(((t.burstMeter || 0) - 38) / 62), heat: v.heat, ice: v.ice, glow: v.glow,
       rim: v.rimCss, rimA: v.rim, holo: v.holo, alpha: 1, seed: (t.index || 0) + 1, tint: null
     };
+  }
+
+  /* ---------- height and shadow ---------- */
+  const RISE = .60, SH = 1.42, LX = .60, LY = .72, shades = new Map();              // how far up the screen a unit of height is; where the lamp throws shadows
+  const heightOf = t => max(0, +t.wtH || 0), bigger = H => 1 + min(.6, H / 270);
+  // the outline of a top as a soft shadow: `still` keeps the blades, `spun` is what is left of them at full speed
+  function shadeOf(t) {
+    const m = F.modelFor(t, false); if (!m) return null; const key = m.key + (t.morphMode || '') + (t.c.spin === 'L' ? 'L' : ''); let s = shades.get(key); if (s) return s;
+    const q = F.tile({ c: t.c, angle: 0, precession: 0, morphMode: t.morphMode }, { size: 160, inc: 0, half: SH, oy: 0, persp: 0, time: 0, chip: 0, fine: false }, base()); if (!q) return null;
+    const N = 96, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return [c, c.getContext('2d')]; }, [hard, hg] = mk(), [still, g] = mk(), [spun, z] = mk(); let i = 0;
+    hg.drawImage(q.canvas, q.sx, q.sy, q.s, q.s, 0, 0, N, N); hg.globalCompositeOperation = 'source-in'; hg.fillStyle = '#01030a'; hg.fillRect(0, 0, N, N);
+    for (const [r, n] of [[0, 1], [2, 6], [4.4, 10]]) for (let k = 0; k < n; k++) { g.globalAlpha = 1 / ++i; g.drawImage(hard, cos(k / n * TAU) * r, sin(k / n * TAU) * r); }
+    z.translate(N / 2, N / 2); for (let k = 0; k < 36; k++) { z.globalAlpha = 1 / (k + 1); z.drawImage(still, -N / 2, -N / 2); z.rotate(TAU / 36); }
+    s = { still, spun }; shades.set(key, s); if (shades.size > 24) shades.delete(shades.keys().next().value); return s;
+  }
+  function castShadow(g, t, x, y, r, H, lean, a) {
+    // the tip's own contact shadow. MUST be the first fill (jumping tops skip exactly this one)
+    const near = a * clamp(1 - H / 16, 0, 1), c = g.createRadialGradient(x + r * .05, y + r * .08, 0, x + r * .05, y + r * .08, r * .62); c.addColorStop(0, `rgba(1,3,9,${.72 * near})`); c.addColorStop(.5, `rgba(1,3,9,${.40 * near})`); c.addColorStop(1, 'rgba(1,3,9,0)');
+    g.fillStyle = c; g.beginPath(); g.arc(x + r * .05, y + r * .08, r * .62, 0, TAU); g.fill();
+    if (t.skyJumpHeight > .02 || t.colossusJumpHeight > .02) return; const s = shadeOf(t); if (!s) return;
+    const z = r * .36 + H, p = +t.precession || 0, sx = x + z * LX - cos(p) * lean * r * .1, sy = y + z * LY - sin(p) * lean * r * .1, R = SH * r * (1 + H / 240), k = a * .74 / (1 + H / 75), f = smooth((abs(t.omega || 0) - 4) / 18), o = g.globalAlpha;
+    g.save(); g.translate(sx, sy); if (f < .98) { g.save(); g.rotate(+t.angle || 0); g.globalAlpha = o * k * (1 - f); g.drawImage(s.still, -R, -R, R * 2, R * 2); g.restore(); } if (f > .02) { g.globalAlpha = o * k * f; g.drawImage(s.spun, -R, -R, R * 2, R * 2); } g.restore();
   }
 
   /* ---------- one batch per frame ---------- */
@@ -60,8 +83,8 @@
     batch.clear(); batchFrame = frame; const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), jobs = [];
     for (const t of tops) {
       if (!t || !t.c || t.out || t.burst) continue; const v = viewOf(t); advance(t, v, now); if (v.holo > .98) continue;
-      const m = F.modelFor(t); if (!m) continue; const up = 1 + .16 * u(t.skyJumpHeight || 0);
-      const j = F.jobOf(t, { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, span: v.span, maxK: Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state });
+      const m = F.modelFor(t, false); if (!m) continue; shadeOf(t); const up = (1 + .16 * u(t.skyJumpHeight || 0)) * bigger(heightOf(t));
+      const j = F.jobOf(t, { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, fine: false, span: v.span, maxK: Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state });
       if (j) { jobs.push(j); batch.set(t, j); }
     }
     const own = jobs.length; if (extra) jobs.push(...extra); let all = jobs.length > 0 && A3.draw(jobs); failed = own > 0 && !all;
@@ -75,7 +98,7 @@
     if (opts.preview && A3.state.off) { A3.state.off = false; try { return render(g, t, opts); } finally { A3.state.off = true; } }     // stills are cheap on any phone
     if (!A3.ok) return V3.render(g, t, opts);
     const r = max(4, +t.r || 16), tx = +t.x || 0, ty = +t.y || 0, live = !opts.preview && tops.includes(t), px = opts.px3d || scaleOf(g);
-    const entry = opts.preview ? 1 : clamp((time || 0) / .26, 0, 1), drop = 1 - entry * entry * (3 - 2 * entry);
+    const H = live ? heightOf(t) : 0, seen = live ? clamp((t.bbAge ?? time ?? 1) / .05, 0, 1) : 1;               // launched from above: it falls into the picture
     let j;
     if (live) { if (batchFrame !== frame || batchGen !== A3.state.gen) prepare(px); if (failed) return V3.render(g, t, opts); j = batch.get(t); }
     else {
@@ -83,15 +106,12 @@
       j = F.jobOf(t, { size: sizeFor(r, half, px), inc: opts.inc ?? (opts.preview ? .62 : INC), half, span: opts.span || 0, K: opts.K, maxK: Q.maxK, lean: opts.lean ?? leanOf(+t.tilt || 0, .33), fx: opts.fx || {}, time: opts.time, chip: opts.chip });
       if (!j || !A3.draw([j], base())) return V3.render(g, t, opts);
     }
-    const v = live ? viewOf(t) : null, lean = v ? v.lean : 0, prec = +t.precession || 0;
+    const lean = live ? viewOf(t).lean : 0;
     g.save();
     try {
-      // ground shadow: MUST be the first fill (jumping tops skip exactly this one)
-      const f = 1 - drop * .5, sx = tx + r * .17 + cos(prec) * lean * r * .35, sy = ty + r * .30 + sin(prec) * lean * r * .35, R = r * 1.22, sh = g.createRadialGradient(sx, sy, r * .30, sx, sy, R);
-      sh.addColorStop(0, `rgba(2,5,12,${.62 * f})`); sh.addColorStop(.62, `rgba(2,5,12,${.40 * f})`); sh.addColorStop(1, 'rgba(2,5,12,0)');
-      g.fillStyle = sh; g.beginPath(); g.arc(sx, sy, R, 0, TAU); g.fill();
-      if (t.team && live && drop < .4) { g.strokeStyle = hex(t.team, .34 * entry); g.lineWidth = r * .05; g.beginPath(); g.ellipse(tx, ty + r * .17, r * 1.13, r * 1.07, 0, .35, Math.PI - .35); g.stroke(); }
-      if (j) { g.globalAlpha *= min(1, .35 + 1.3 * entry); place(g, j, tx, ty - drop * r * 3.2, r * (1 + drop * 1.1)); }
+      castShadow(g, t, tx, ty, r, H, lean, seen);
+      if (t.team && live && H < 40) { g.strokeStyle = hex(t.team, .34 * (1 - H / 40)); g.lineWidth = r * .05; g.beginPath(); g.ellipse(tx, ty + r * .17, r * 1.13, r * 1.07, 0, .35, Math.PI - .35); g.stroke(); }
+      if (j) { g.globalAlpha *= seen; place(g, j, tx, ty - H * RISE, r * bigger(H)); }
     } finally { g.restore(); }
   }
 
@@ -100,13 +120,13 @@
   function spriteOf(t, px = 2) {
     if (!A3.ok) return V3.spriteOf(t, px);
     const c = t.c || {}, R = Math.round(max(4, +t.r || 16)), key = [F.designOf(t), c.primary, c.secondary, c.spin, R, px].join('|'); let s = stills.get(key); if (s) return s;
-    const size = Math.ceil(R * 2.5 * px), m = F.modelFor(t); if (!m) return V3.spriteOf(t, px);
-    const q = F.tile({ c, angle: 0, precession: 0, morphMode: t.morphMode }, { size: min(768, size), inc: .20, half: 1.25, oy: .08, time: 0, chip: 0 }, base()); if (!q) return V3.spriteOf(t, px);
+    const size = Math.ceil(R * 2.5 * px), m = F.modelFor(t, false); if (!m) return V3.spriteOf(t, px);
+    const q = F.tile({ c, angle: 0, precession: 0, morphMode: t.morphMode }, { size: min(768, size), inc: .20, half: 1.25, oy: .08, time: 0, chip: 0, fine: false }, base()); if (!q) return V3.spriteOf(t, px);
     const body = document.createElement('canvas'); body.width = body.height = size; body.getContext('2d').drawImage(q.canvas, q.sx, q.sy, q.s, q.s, 0, 0, size, size);
     const side = document.createElement('canvas'); side.width = side.height = size; const g = side.getContext('2d'); g.drawImage(body, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(6,9,16,.9)'; g.fillRect(0, 0, size, size);
     s = { body, side, size, R, px }; stills.set(key, s); if (stills.size > 40) stills.delete(stills.keys().next().value); return s;
   }
-  window.ArenaModels = Object.freeze({ render, spriteOf, profiles: V3.profiles, version: 'v7', viewOf, leanOf, quality: Q, prepareNow(px, extra) { return A3.ok && (batchFrame !== frame || batchGen !== A3.state.gen) ? prepare(px, extra) : false; } });
+  window.ArenaModels = Object.freeze({ render, spriteOf, shadeOf, heightOf, RISE, profiles: V3.profiles, version: 'v7', viewOf, leanOf, quality: Q, prepareNow(px, extra) { return A3.ok && (batchFrame !== frame || batchGen !== A3.state.gen) ? prepare(px, extra) : false; } });
   VisualTop.prototype.drawModel = function () { render(ctx, this); };
   const prevScene = drawScene; drawScene = function () { frame++; inScene = true; A3.state.used = 0; try { govern(); prevScene(); } finally { inScene = false; } };
 
@@ -118,13 +138,13 @@
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return false;
     const b = tables[id], dpr2 = min(2.5, devicePixelRatio || 1), W2 = Math.round(w * dpr2), H2 = Math.round(h * dpr2); if (cv.width !== W2 || cv.height !== H2) { cv.width = W2; cv.height = H2; }
     if (!b.drag) { const rest = (c.spin === 'L' ? -1 : 1) * .55; b.v += (rest - b.v) * (1 - exp(-dt * 1.6)); b.a += b.v * dt; b.inc += (.86 - b.inc) * (1 - exp(-dt * 1.2)); }
-    const g = cv.getContext('2d'); g.setTransform(dpr2, 0, 0, dpr2, 0, 0); g.clearRect(0, 0, w, h); const r = min(h * .385, w * .30), x = w / 2, y = h * .47;
+    const g = cv.getContext('2d'); g.setTransform(dpr2, 0, 0, dpr2, 0, 0); g.clearRect(0, 0, w, h); const r = min(h * .465, w * .36), x = w / 2, y = h * .445;
     const glow = g.createRadialGradient(x, y + r * .5, r * .2, x, y + r * .5, r * 2.3); glow.addColorStop(0, hex(c.primary, .30)); glow.addColorStop(1, hex(c.primary, 0)); g.fillStyle = glow; g.fillRect(0, 0, w, h);
     const m = F.modelFor({ c }); if (!m) return false; const half = 1.36, sd = sin(b.inc);
-    g.fillStyle = 'rgba(0,3,10,.55)'; g.beginPath(); g.ellipse(x + r * .08, y + r * .44 * sd * 1.3, r * .98, r * .98 * cos(b.inc) * .9, 0, 0, TAU); g.fill();
-    g.strokeStyle = hex(c.primary, .5); g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y + r * .44 * sd * 1.3, r * 1.22, r * 1.22 * cos(b.inc), 0, 0, TAU); g.stroke();
-    const now = performance.now() / 1000, j = F.jobOf({ c, angle: b.a, precession: 0 }, { size: clamp(Math.ceil(r * 2 * half * dpr2 / 8) * 8, 64, 768), inc: b.inc, half, span: b.v * dt * .5, maxK: 4, time: now, chip: b.a, fx: {} });
-    if (!j || !A3.draw([j], base())) return false; const q = half * r; g.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, x - q, y - q, q * 2, q * 2);
+    const sh = shadeOf({ c }); if (sh) { const R = SH * r * 1.04; g.save(); g.translate(x + r * .13, y + r * .44 * sd * 1.3 + r * .05); g.scale(1, cos(b.inc)); g.rotate(b.a); g.globalAlpha = .74; g.drawImage(sh.still, -R, -R, R * 2, R * 2); g.restore(); }
+    g.strokeStyle = hex(c.primary, .5); g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y + r * .44 * sd * 1.3, r * 1.14, r * 1.14 * cos(b.inc), 0, 0, TAU); g.stroke();
+    const now = performance.now() / 1000, j = F.jobOf({ c, angle: b.a, precession: 0 }, { size: clamp(Math.ceil(r * 2 * half * dpr2 * (dpr2 < 1.5 ? 2 : dpr2 < 2.2 ? 1.4 : 1) / 8) * 8, 64, coarse ? 680 : 768), inc: b.inc, half, span: b.v * dt * .5, maxK: 4, time: now, chip: b.a, fx: {} });
+    if (!j || !A3.draw([j], base())) return false; const q = half * r; g.imageSmoothingQuality = 'high'; g.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, x - q, y - q, q * 2, q * 2);
     return true;
   }
   const onScreen = el => { if (!el) return false; const b = el.getBoundingClientRect(); return b.height > 0 && b.bottom > 0 && b.top < innerHeight; };
@@ -159,8 +179,18 @@
   function level(l) { Q.level = l; Q.maxK = [coarse ? 5 : 7, 4, 3][l]; Q.ss = [1.2, 1.05, .85][l]; }
   function settle(v) { G.done = true; try { sessionStorage.setItem(KEY, v); } catch (_) { } }
   try { const v = sessionStorage.getItem(KEY); if (v) { G.done = true; if (v === 'off') A3.state.off = true; else level(+v || 0); } } catch (_) { }
+  /* The battle picture is drawn finer than the screen strictly needs (or, on the sharpest phones, closer to what
+     it can show). That has to prove itself: if the middle frame of the first forty takes longer than a smooth
+     sixtieth of a second allows, the picture goes back to the ordinary size for the rest of the visit. */
+  const PX = 'spinarena.px', gaps = []; let sharp = (navigator.deviceMemory || 8) >= 8, proven = 0; try { if (sessionStorage.getItem(PX) === '0') sharp = false; } catch (_) { }
+  window.ArenaPixelRatio = css => { const d = devicePixelRatio || 1, plain = min(d, 2); return !sharp || A3.state.off || Q.level ? plain : max(plain, min(d < 1.5 ? d * 1.6 : d < 2 ? 2 : min(d, 2.6), 1280 / max(240, css || 600))); };
+  function prove(d) {
+    gaps.push(d); if (gaps.length < 40) return; const mid = gaps.sort((a, b) => a - b)[20]; gaps.length = 0; if (mid <= 19) { proven++; return; }
+    sharp = false; try { sessionStorage.setItem(PX, '0'); } catch (_) { } window.ArenaOnline?.applyLogicalSize?.();
+  }
   function govern() {
-    const now = performance.now(), d = now - lastTs; lastTs = now; if (G.done || !running || paused || document.hidden || d > 1500 || d <= 0) return;
+    const now = performance.now(), d = now - lastTs; lastTs = now; if (!running || paused || document.hidden || d > 1500 || d <= 0) return;
+    if (sharp && proven < 6 && !A3.state.off) return prove(d); if (G.done) return;
     G.sum += d; if (++G.n < 45 && (G.sum < 1100 || G.n < 5)) return; const avg = G.sum / G.n; G.n = G.sum = 0;
     if (G.stage === 'watch') { if (avg <= 25) { G.bad = 0; return; } if (++G.bad < 2) return; G.base = avg; level(2); G.stage = 'low'; }
     else if (G.stage === 'low') { if (avg <= 25) return settle('2'); G.base = min(G.base, avg); A3.state.off = true; G.stage = 'flat'; }

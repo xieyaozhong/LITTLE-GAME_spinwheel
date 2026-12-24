@@ -3,7 +3,7 @@
    hops when the floor is struck and settles with friction. Everything that pushes, pulls, spins or
    stops in the battle moves that dust:
      - a spinning top stirs a small vortex around it (faster spin, wider swirl) and ploughs a wake;
-     - hits kick dust up and knock the tops' bodies (squash, recoil on a spring);
+     - hits kick dust up and jolt the tops' bodies (a short, stiff recoil: metal does not squash);
      - skills become force fields: shockwaves, pulls, spirals, slashes, a frozen zone, a quake;
      - any sudden push on a top that no hit explains (a dash, a dive, a charge) blows dust behind it;
      - bursts and ring-outs throw real debris that tumbles, bounces and slides back into the bowl;
@@ -47,7 +47,7 @@
   }
   function bodyOf(t) {
     let b = bodies.get(t);
-    if (!b) { b = { ox: 0, oy: 0, vx: 0, vy: 0, sq: 0, sqv: 0, nx: 1, ny: 0, pvx: t.vx || 0, pvy: t.vy || 0, pw: Math.abs(t.omega || 0), hitAt: -9, sky: t.skyJumpState || 'idle', wasFrozen: false }; bodies.set(t, b); }
+    if (!b) { b = { ox: 0, oy: 0, vx: 0, vy: 0, pvx: t.vx || 0, pvy: t.vy || 0, pw: Math.abs(t.omega || 0), hitAt: -9, sky: t.skyJumpState || 'idle', wasFrozen: false }; bodies.set(t, b); }
     return b;
   }
 
@@ -96,8 +96,7 @@
         shock(e.x, e.y, r, 160 + (e.impact || 0) * 1.5, (e.tier || 1) >= 2 ? 90 + (e.impact || 0) * .5 : 20);
         for (const [t, s] of [[a, -1], [b, 1]]) {
           if (!t) continue; const bd = bodyOf(t), k = p * (t.r || 16) * .9;
-          bd.vx += (e.ux || 0) * s * k * 9; bd.vy += (e.uy || 0) * s * k * 9;
-          bd.sqv += p * 2.6; bd.nx = e.ux || 1; bd.ny = e.uy || 0; bd.hitAt = time;
+          bd.vx += (e.ux || 0) * s * k * 4; bd.vy += (e.uy || 0) * s * k * 4; bd.hitAt = time;
         }
         if ((e.tier || 1) >= 3) {
           debris(e.x, e.y, 3 + Math.floor(R() * 3), [a?.c?.metal || '#dfe7f1', b?.c?.metal || '#dfe7f1', '#fff3c4'], 160 + (e.impact || 0) * .3, 200);
@@ -111,7 +110,6 @@
         field({ kind: 'stream', x: a.x, y: a.y, tx: b.x, ty: b.y, r: 70, power: 260 + Math.min(300, (e.amount || 0) * 40), dur: .45, from: a, to: b });
       } else if (e.type === 'lunge' && a) {
         field({ kind: 'cone', x: a.x, y: a.y, ux: -(e.ux || 0), uy: -(e.uy || 0), r: 70, power: 300, dur: .2 });
-        const bd = bodyOf(a); bd.sqv -= 1.4; bd.nx = e.ux || 1; bd.ny = e.uy || 0;
       } else if (e.type === 'burst' && a) {
         shock(a.x, a.y, 150, 620, 320, .45);
         debris(a.x, a.y, 16, [a.c?.primary || '#7df', a.c?.secondary || '#fff', a.c?.metal || '#dfe7f1', a.c?.accent || '#fff'], 300, 340, 1.25);
@@ -128,7 +126,6 @@
         const cx = W / 2, cy = H / 2, ang = Math.atan2(a.y - cy, a.x - cx);
         flashes.push({ ang, life: .7, max: .7, col: '#9fe7ff', big: 0, power: e.power || .4 });
         shock(a.x, a.y, 60, 300 + (e.power || 0) * 200, 120, .22);
-        const bd = bodyOf(a); bd.sqv += 1.6 + (e.power || 0); bd.nx = Math.cos(ang); bd.ny = Math.sin(ang);
         kick(.012 + (e.power || 0) * .01);
       }
     }
@@ -196,7 +193,6 @@
         if (a > 1500 && time - bd.hitAt > .05 && !t.timeFrozenBy) {
           const k = clamp(a / 5000, .2, 1);
           field({ kind: 'cone', x: t.x, y: t.y, ux: -ax / a, uy: -ay / a, r: 56 + k * 40, power: 220 + 360 * k, dur: .12 });
-          bd.sqv -= k * 1.2; bd.nx = ax / a; bd.ny = ay / a;
         }
         const dw = (w - bd.pw) / dt;
         if (dw > 22 && time - bd.hitAt > .05) field({ kind: 'radial', x: t.x, y: t.y, r: 90, power: -Math.min(320, dw * 6), hop: 0, dur: .1 });   // spin surge draws dust in
@@ -308,11 +304,10 @@
   function stepBodies(dt) {
     for (const t of tops) {
       const b = bodies.get(t); if (!b) continue;
-      // spring-damper: knocked bodies wobble back into shape
-      const k = 260, c = 15;
+      // a stiff spring: the body jolts and is back at once
+      const k = 620, c = 30;
       b.vx += (-k * b.ox - c * b.vx) * dt; b.vy += (-k * b.oy - c * b.vy) * dt; b.ox += b.vx * dt; b.oy += b.vy * dt;
-      b.sqv += (-320 * b.sq - 18 * b.sqv) * dt; b.sq += b.sqv * dt;
-      const lim = (t.r || 16) * .45; b.ox = clamp(b.ox, -lim, lim); b.oy = clamp(b.oy, -lim, lim); b.sq = clamp(b.sq, -.22, .22);
+      const lim = (t.r || 16) * .16; b.ox = clamp(b.ox, -lim, lim); b.oy = clamp(b.oy, -lim, lim);
     }
   }
   function step(dt) {
@@ -358,7 +353,7 @@
       }
       const ice = g.frozen, sp = Math.hypot(g.vx, g.vy), base = .2 + g.tone * .16 + Math.min(.22, sp / 1100);
       const col = ice > .05 ? `rgba(${170 - 60 * ice},215,255,${(base + .25 * ice) * g.a})` : `rgba(${200 + g.tone * 30},${210 + g.tone * 20},228,${base * g.a})`;
-      const gs = g.s / Math.sqrt(window.ArenaCamera?.z || 1);                      // dust stays fine when the camera is close
+      const gs = g.s * .78 / Math.sqrt(window.ArenaCamera?.z || 1);                      // dust stays fine when the camera is close
       if (sp > 45 && ice < .5) {                       // moving dust streaks along its path
         const k = Math.min(.05, 9 / sp);
         ctx.strokeStyle = col; ctx.lineWidth = gs * .75; ctx.lineCap = 'round';
@@ -376,8 +371,8 @@
     for (const g of grains) {
       if (g.z <= .5) continue;
       const lift = clamp(g.z / 40, 0, 1), ice = g.frozen;
-      ctx.fillStyle = ice > .05 ? `rgba(180,230,255,${(.55 + .3 * lift) * g.a})` : `rgba(236,241,250,${(.45 + .4 * lift) * g.a})`;
-      const s = g.s / Math.sqrt(window.ArenaCamera?.z || 1) * (1 + lift * .5); ctx.beginPath(); ctx.arc(g.x, g.y - g.z * .45, s * .5, 0, TAU); ctx.fill();
+      ctx.fillStyle = ice > .05 ? `rgba(180,230,255,${(.55 + .3 * lift) * g.a})` : `rgba(226,234,248,${(.34 + .32 * lift) * g.a})`;
+      const s = g.s * .74 / Math.sqrt(window.ArenaCamera?.z || 1) * (1 + lift * .4); ctx.beginPath(); ctx.arc(g.x, g.y - g.z * .45, s * .5, 0, TAU); ctx.fill();
     }
     // debris: tumbling chips lit as they turn
     for (const c of chips) {
@@ -428,15 +423,14 @@
       try { if (tops.length) drawAir(); } catch (e) { console.error(e); }
     } finally { ctx.restore(); }
   };
-  // bodies: squash along the last hit and wobble back (drawing only)
+  // bodies: jolted along the last hit (drawing only)
   const PrevTop = Top;
   Top = class Top extends PrevTop {
     draw() {
       const b = bodies.get(this);
-      if (!b || (Math.abs(b.ox) + Math.abs(b.oy) < .05 && Math.abs(b.sq) < .004) || this.out) return super.draw();
-      const a = Math.atan2(b.ny, b.nx);
+      if (!b || Math.abs(b.ox) + Math.abs(b.oy) < .05 || this.out) return super.draw();
       ctx.save();
-      ctx.translate(this.x + b.ox, this.y + b.oy); ctx.rotate(a); ctx.scale(1 - b.sq, 1 + b.sq * .6); ctx.rotate(-a); ctx.translate(-this.x, -this.y);
+      ctx.translate(b.ox, b.oy);
       try { super.draw(); } finally { ctx.restore(); }
     }
   };

@@ -21,34 +21,82 @@
 
   /* ---------- shared parts ---------- */
   const TIPS = {
-    flat: [[0, 0], [.125, 0], [.15, .025], [.115, .055], [.13, .10], [.21, .13], [.245, .175]],
-    ball: [[0, 0], [.045, .008], [.08, .035], [.09, .07], [.085, .10], [.19, .13], [.245, .175]],
-    point: [[0, 0], [.03, .012], [.075, .06], [.10, .10], [.20, .135], [.245, .175]],
-    taper: [[0, 0], [.055, 0], [.085, .03], [.10, .08], [.20, .13], [.245, .175]]
+    flat: [[0, 0], [.118, 0], [.150, .012], [.150, .040], [.122, .055], [.122, .075], [.140, .085]],
+    ball: [[0, 0], [.040, .005], [.074, .022], [.092, .050], [.084, .075], [.060, .088], [.074, .100]],
+    point: [[0, 0], [.024, .004], [.040, .020], [.078, .052], [.090, .070], [.070, .082], [.080, .095]],
+    taper: [[0, 0], [.052, 0], [.076, .016], [.096, .055], [.088, .072], [.070, .082], [.084, .095]]
   };
+  /* what sits under the blades: the bit with its tip, and the ratchet with as many arms as the combo says (3-60 …) */
   function core(F, c, { m = Mat.plastic('dark', { rough: .5 }), fin = Mat.plastic('secondary'), r = .335 } = {}) {
-    const combo = String(c.combo || ''), sides = clamp(+(combo.match(/(\d+)\s*-\s*\d+/)?.[1] || 3), 1, 12) || 3, s = combo.toLowerCase();
-    const tip = /rush|flat|kick/.test(s) ? 'flat' : /ball|orb/.test(s) ? 'ball' : /point|hexa/.test(s) ? 'point' : 'taper';
-    F.lathe(TIPS[tip].map(([a, z], i) => [a, z, i < 3 ? Mat.plastic('white', { rough: .3, tint: -.12 }) : fin]), 24);
-    F.lathe([[.0, .165, m], [r - .04, .165, m], [r, .185, m], [r, .30, m], [r - .03, .335, m], [.1, .335, m]], 36);
-    F.ring(sides <= 2 ? sides * 3 : sides, () => F.plate(fan(r - .06, r + .115, -.62 / max(3, sides), .62 / max(3, sides), 4), .185, .315, fin, { bevel: .018 }), .3);
+    const combo = String(c.combo || ''), sides = clamp(+(combo.match(/(\d+)\s*-\s*\d+/)?.[1] || 3), 1, 12) || 3, s = combo.toLowerCase(), n = sides <= 2 ? sides * 3 : sides;
+    const tip = /rush|flat|kick/.test(s) ? 'flat' : /ball|orb/.test(s) ? 'ball' : /point|hexa/.test(s) ? 'point' : 'taper', soft = Mat.plastic('white', { rough: .32, tint: -.10 }), steel = Mat.steel('metal', { rough: .22 }), dim = Mat.plastic('dark', { rough: .55, tint: .10 });
+    // bit: a worn white tip, a coloured shaft with six ribs, a steel collar
+    F.lathe([...TIPS[tip].map(([a, z], i) => [a, z, i < 5 ? soft : fin]), [.178, .112, fin], [.196, .128, fin], [.196, .150, fin], [.172, .158, dim]], 20);
+    F.ring(6, () => F.plate([[.12, -.020], [.216, -.016], [.216, .016], [.12, .020]], .104, .156, fin, { bevel: .008, floor: true }));
+    F.lathe([[.205, .152, steel], [.262, .152, steel], [.272, .162, steel], [.272, .180, steel], [.262, .190, steel], [.205, .190, steel]], 24);
+    // ratchet: a drum with a bright belt, then the arms: stepped blocks with a lighter shoe and an engraved slot
+    F.lathe([[.20, .186, m], [r - .035, .186, m], [r - .008, .200, m], [r - .008, .222, m], [r - .016, .228, steel], [r - .016, .238, steel], [r - .008, .244, m], [r, .300, m], [r - .03, .338, m], [.1, .338, m]], 28);
+    const w = .64 / max(3, n);
+    F.ring(n, () => {
+      F.plate(fan(r - .07, r + .075, -w, w, 5), .196, .322, m, { bevel: .012, floor: true });
+      F.plate(fan(r - .01, r + .118, -w * .80, w * .80, 5), .210, .300, fin, { bevel: .016, floor: true });
+      F.plate(fan(r + .112, r + .126, -w * .46, w * .46, 3), .236, .274, steel, { bevel: .005, floor: true });
+    }, .3);
   }
-  /* the metal blade ring: flat or sloped top, a sharpened bright edge all round */
-  function blade(F, s, { inner = .46, z0 = .345, z1 = .50, edge = Mat.steel('metal', { rough: .13 }), m = Mat.brushed('metal'), low = Mat.gunmetal('metal', { tint: -.5 }), chamfer = .065, drop = .045, rise = null, per = 22, hollow = .015, scale = 1 } = {}) {
-    const R = th => s.rho(th) * scale, up = rise ? th => rise(s.u(th), th) : () => 0;
-    return F.loft(s.angles(per), [
-      { r: inner, z: z0, m: low }, { r: th => R(th) - .035, z: z0, m: low }, { r: R, z: z0 + .03, m: edge },
-      { r: R, z: th => z1 - drop + up(th), m: edge }, { r: th => R(th) - chamfer, z: th => z1 + up(th), m },
-      { r: th => lerp(R(th) - chamfer, inner, .5), z: th => z1 - hollow + up(th) * .5, m }, { r: inner, z: z1, m }, { r: inner, z: z0, m: low }]);
+  /* small hardware let into the metal of every blade: b = hex bolt, v / t = slot along / across the blade, d = dimple,
+     o = enamel inlay in the top's own colour, a = lit arrow. Each entry is [where in the blade 0…1, how far in from the edge 0…1, kind, size]. Whatever
+     a decoration covers simply stays out of sight */
+  const FIT = {
+    few: [[.10, .15, 'b'], [.86, .15, 'b'], [.30, .60, 'o', 1.15], [.40, .60, 'o', .92], [.485, .60, 'o', .70], [.80, .60, 'o', .92], [.05, .74, 'b']],
+    some: [[.08, .60, 'b'], [.92, .15, 'b', .8], [.36, .60, 'o', .9], [.50, .60, 'o', .7]],
+    many: [[.02, .56, 'b', .8], [.50, .60, 'o', .75]]
+  };
+  function fittings(F, s, list, where, m) {
+    const steel = Mat.steel('metal', { rough: .16, tint: .12 }), hole = Mat.matte('dark', { tint: -.55, decal: 0 }), lamp = Mat.glow('primary', .55, { coat: 1 }), ink = Mat.plastic('primary', { coat: 1, rough: .16, glow: .10, decal: 0 });
+    for (let i = 0; i < s.n; i++) for (const [u, q, kind, k = 1] of list) {
+      if (F.k < 1 && kind === 'd') continue;
+      const th = s.at(i, u), [rr, z] = where(th, q), [x, y] = pol(rr, th);
+      F.move(x, y, z, () => F.rot(th, () => {
+        if (kind === 'b') { F.lathe([[.026 * k, -.006, steel], [.026 * k, .006, steel], [.021 * k, .012, steel], [.013 * k, .012, steel], [.012 * k, .004, hole], [0, .004, hole]], 8); }
+        else if (kind === 'd') F.lathe([[.012 * k, .000, steel], [.0085 * k, .004, hole], [0, .003, hole]], 7);
+        else if (kind === 'o') F.lathe([[.0245 * k, -.004, steel], [.0245 * k, .003, steel], [.0205 * k, .0065, steel], [.0170 * k, .0065, steel], [.0155 * k, .001, hole], [.0145 * k, .001, ink], [.008 * k, .0042, ink], [0, .0052, ink]], 14);
+        else if (kind === 'a') F.plate([[-.030 * k, -.018 * k], [.006 * k, -.018 * k], [.030 * k, 0], [.006 * k, .018 * k], [-.030 * k, .018 * k], [-.012 * k, 0]], -.004, .006, lamp, { bevel: .003 });
+        else { const L = .044 * k, w = .0085 * k, d = kind === 't' ? PI / 2 : 0; F.rot(d, () => { F.plate([[-L - .007, -w - .004], [L + .007, -w - .004], [L + .013, 0], [L + .007, w + .004], [-L - .007, w + .004], [-L - .013, 0]], -.004, .0045, steel, { bevel: .003 }); F.plate([[-L, -w], [L, -w], [L + .006, 0], [L, w], [-L, w], [-L - .006, 0]], 0, .0056, hole, { bevel: .0008 }); }); }
+      }));
+    }
+  }
+  /* the metal blade ring, as if turned and milled from one block: a heavy hanging rim, a polished striking face,
+     two bevels with a dark slit between them, a brushed top with a fine groove that follows the outline */
+  /* the outline with its corners rounded off: lines cut into the metal flow along it instead of repeating every notch */
+  function flowing(s, w = .15) {
+    const N = 96, d = Math.max(1, Math.round(w / s.sector * N)), v = Array.from({ length: N }, (_, i) => s.rho((i + .5) / N * s.sector)); let a = v;
+    for (let k = 0; k < 2; k++) a = a.map((_, i) => { let q = 0, n = 0; for (let j = -d; j <= d; j++) { const g = 1 - abs(j) / (d + 1); q += a[((i + j) % N + N) % N] * g; n += g; } return q / n; });
+    return th => { const f = s.u(th) * N - .5, i = floor(f); return lerp(a[(i + N) % N], a[(i + 1 + N) % N], f - i); };
+  }
+  function blade(F, s, { inner = .46, z0 = .345, z1 = .50, edge = Mat.steel('metal', { rough: .13 }), m = Mat.brushed('metal'), low = Mat.gunmetal('metal', { tint: -.5 }), chamfer = .065, drop = .045, rise = null, per = 22, hollow = .015, scale = 1, fit = null, q0 = .30 } = {}) {
+    const R = th => s.rho(th) * scale, up = rise ? th => rise(s.u(th), th) : () => 0, slit = Mat.gunmetal('metal', { tint: -.78, rough: .55, decal: 0 }), step = { ...edge, tint: (edge.tint || 0) + .10 }, zb = z0 - .040, ch = max(chamfer + .012, .064), top = th => z1 + up(th), foot = th => max(inner + .02, R(th) - .17);
+    const at = q => th => lerp(R(th) - ch, inner, q), zt = q => th => z1 - hollow * (q < .5 ? q * 2 : (1 - q) * 2) + up(th) * (1 - q), line = th => min(.0095, max(.0035, room(th) * .05)), room = th => R(th) - ch - inner;
+    const S = flowing(s), cut = th => max(inner + room(th) * .25, min(R(th) - ch - min(.03, room(th) * .2), lerp(S(th) * scale - ch, inner, q0))), dip = th => zt(q0)(th) - min(.012, room(th) * .05), shine = { ...edge, rough: .10, tint: (edge.tint || 0) + .16 };
+    fittings(F, s, fit || (s.n <= 4 ? FIT.few : s.n <= 7 ? FIT.some : FIT.many), (th, q) => [at(q)(th), zt(q)(th)], m);
+    return F.loft(s.angles(max(8, Math.round(min(per, max(12, Math.ceil(126 / s.n))) * F.k))), [
+      { r: inner, z: z0, m: low }, { r: foot, z: z0, m: low }, { r: th => foot(th) + .030, z: zb, m: low }, { r: th => R(th) - .022, z: zb, m: edge }, { r: R, z: zb + .020, m: edge },
+      { r: R, z: th => z1 - drop - .014 + up(th), m: step }, { r: th => R(th) - .022, z: th => z1 - drop + .010 + up(th), m: slit },
+      { r: th => R(th) - .027, z: th => z1 - drop - .004 + up(th), m: slit }, { r: th => R(th) - .034, z: th => z1 - drop - .004 + up(th), m: edge }, { r: th => R(th) - .040, z: th => z1 - drop + .014 + up(th), m: edge },
+      { r: th => R(th) - ch, z: top, m },
+      { r: th => cut(th) + line(th), z: zt(q0 - .06), m: slit }, { r: th => cut(th) + line(th) * .6, z: dip, m: slit }, { r: th => cut(th) - line(th) * .5, z: dip, m: shine }, { r: th => cut(th) - line(th) * 1.7, z: zt(q0 + .06), m },
+      { r: th => lerp(cut(th), inner, .46), z: zt(.62), m }, { r: inner, z: z1, m }, { r: inner, z: z0, m: low }], { crease: 26 });
   }
   /* a raised deck whose outline is any function of the blade outline */
   function deck(F, s, { inner = .38, out, z0 = .49, z1 = .575, bevel = .028, m = Mat.paint('primary'), edge = m, side = edge, per = 22, dome = 0, angles = null } = {}) {
     const R = th => out(s ? s.u(th) : 0, s ? s.rho(th) : 1, th), zt = typeof z1 === 'function' ? th => z1(s ? s.u(th) : 0, th) : () => z1;
-    return F.loft(angles || s.angles(per), [{ r: R, z: z0, m: side }, { r: R, z: th => zt(th) - bevel, m: edge }, { r: th => R(th) - bevel, z: zt, m }, { r: th => lerp(R(th) - bevel, inner, .5), z: th => zt(th) + dome, m }, { r: inner, z: th => zt(th) + dome * .6, m: side }, { r: inner, z: z0, m: side }]);
+    const lip = { ...edge, tint: clamp((edge.tint || 0) + .16, -1, 1), rough: max(.12, (edge.rough || .3) * .7) };
+    return F.loft(angles || s.angles(max(8, Math.round(per * F.k))), [{ r: R, z: z0, m: side }, { r: R, z: th => zt(th) - bevel, m: lip }, { r: th => R(th) - bevel * .55, z: th => zt(th) - bevel * .30, m: lip }, { r: th => R(th) - bevel, z: zt, m }, { r: th => lerp(R(th) - bevel, inner, .5), z: th => zt(th) + dome, m }, { r: inner, z: th => zt(th) + dome * .6, m: side }, { r: inner, z: z0, m: side }]);
   }
   /* the middle: a metal collar and the chip with the emblem. The chip turns slowly so it stays readable */
   function hub(F, { r = .29, z = .575, collar = Mat.steel('metal'), chip = Mat.plastic('dark', { coat: 1, rough: .3 }), dome = .035, notch = 0, w = .085, rim = Mat.steel('accent', { rough: .2 }) } = {}) {
-    F.lathe([[r + w, z - .09, collar], [r + w, z + .012, collar], [r + w - .028, z + .042, collar], [r + .022, z + .042, collar], [r + .004, z + .02, collar], [r + .004, z - .06, collar]], 48);
+    const slit = Mat.matte('dark', { tint: -.3, decal: 0 }), hi = { ...collar, rough: max(.08, (collar.rough || .24) * .6) };
+    F.lathe([[r + w, z - .09, collar], [r + w, z + .004, hi], [r + w - .010, z + .016, slit], [r + w - .013, z + .010, slit], [r + w - .019, z + .010, hi], [r + w - .022, z + .024, collar], [r + w - .040, z + .042, collar], [r + .024, z + .042, hi], [r + .010, z + .030, slit], [r + .004, z + .012, slit], [r + .004, z - .06, collar]], 44, [0, 0, 0], 24);
+    F.ring(26, () => F.plate([[r + w - .006, -.012], [r + w + .010, -.009], [r + w + .010, .009], [r + w - .006, .012]], z - .050, z - .006, collar, { bevel: 0 }));
     if (notch) F.ring(notch, () => F.plate([[r + w - .008, -.045], [r + w + .035, -.03], [r + w + .035, .03], [r + w - .008, .045]], z - .06, z + .02, collar, { bevel: .01 }));
     F.begin('chip', 'chip');
     F.lathe([[r - .004, z - .05, rim], [r - .004, z + .028, rim], [r - .022, z + .048, rim], [r - .040, z + .048, rim], [r - .046, z + .038, chip], [r * .55, z + .038 + dome * .7, chip], [r * .25, z + .038 + dome * .95, chip], [0, z + .038 + dome, chip]], 44);
@@ -81,17 +129,19 @@
 
   const D = {};
   /* ---------- models are built the first time a top is shown ---------- */
-  const cache = new Map(), LIMIT = 16;
+  const cache = new Map(), LIMIT = 24, SKINS = matchMedia('(pointer:coarse)').matches ? 8 : 12, FINE = 125, inBattle = () => typeof running !== 'undefined' && (running || paused) && tops.length > 0;
   function designOf(t) { const k = Shapes.of(t).key; return D[k] ? k : 'balanced'; }
-  function modelFor(t) {
-    const c = t.c || {}, k = designOf(t), key = [k, c.combo, c.primary, c.secondary, c.accent, c.metal].join('|');
-    let m = cache.get(key); if (m) { cache.delete(key); cache.set(key, m); return m; }
+  /* every top exists twice: `fine` for the big pictures, and a lighter mesh with the same paint for the battle,
+     where a triangle would be smaller than a pixel. Nothing new is built during a battle if the other twin is ready */
+  function modelFor(t, fine = !inBattle()) {
+    const c = t.c || {}, k = designOf(t), base = [k, c.combo, c.primary, c.secondary, c.accent, c.metal].join('|'), key = base + (fine ? '' : '~'), other = base + (fine ? '~' : '');
+    let m = cache.get(key), twin = cache.get(other); if (!m && twin && inBattle()) { m = twin; twin = null; cache.delete(other); cache.set(other, m); return m; } if (m) { cache.delete(key); cache.set(key, m); return m; }
     if (!A3.boot()) return null;
-    const d = D[k], F = new Forge(), low = (navigator.deviceMemory || 8) <= 3; d.build(F, c); const P = new Painter(low ? 512 : 1024); d.paint?.(P, c);
-    const mesh = F.finish(), pal = palette(c, d);
-    m = { ...A3.upload({ mesh, painter: P }), design: d, key: k, n: Shapes.byKey(k).n, pal, half: d.half || 1.42 };
-    P.colour.width = P.relief.width = 1; cache.set(key, m);
-    if (cache.size > LIMIT) { const [old, q] = cache.entries().next().value; cache.delete(old); A3.release(q); }
+    const d = D[k], F = new Forge(fine ? 1 : .48), low = (navigator.deviceMemory || 8) <= 3; d.build(F, c); let P = null; if (!twin?.skin) { P = new Painter(low ? 512 : 1024); d.paint?.(P, c); }
+    const mesh = F.finish(fine ? 192 : 144), pal = palette(c, d);
+    m = { ...A3.upload({ mesh, painter: P, skin: twin?.skin, shade: true }), design: d, key: k, n: Shapes.byKey(k).n, pal, half: d.half || 1.42, fine };
+    if (P) P.colour.width = P.relief.width = 1; cache.set(key, m);
+    while (cache.size > LIMIT || new Set([...cache.values()].map(q => q.skin)).size > SKINS) { const [old, q] = cache.entries().next().value; cache.delete(old); A3.release(q); }          // the paint is the heavy part: 11 MB a set
     return m;
   }
   function palette(c, d) {
@@ -101,7 +151,7 @@
   document.addEventListener('webglcontextlost', () => cache.clear(), true);
   /* one picture of one top. o: size (px), inc (view angle), span (how far it turned during the exposure), K, lean, fx … */
   function jobOf(t, o = {}) {
-    const m = modelFor(t); if (!m) return null;
+    const m = modelFor(t, o.fine ?? ((o.size || 200) / (2 * (o.half || 1.42)) > FINE && !inBattle())); if (!m) return null;
     const c = t.c || {}, d = m.design, ang = +t.angle || 0, span = clamp(+o.span || 0, -2, 2), st = o.time ?? (typeof time === 'number' ? time : 0), chip = o.chip ?? ang * .06, inc = o.inc ?? .38, half = o.half || m.half;
     const K = o.K ?? (abs(span) < .015 ? 1 : clamp(Math.ceil(abs(span) * (o.size || 200) / (half * 2) / 5), 2, o.maxK || 6));
     return {

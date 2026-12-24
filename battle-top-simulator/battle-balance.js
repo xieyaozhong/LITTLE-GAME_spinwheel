@@ -10,16 +10,16 @@
    Tops in relay battles get their own guard when they enter. */
 (() => {
   const TUNE = {
-    guardTime: 13,       // s: how long the opening protection takes to wear off
-    ringGuard: 1.8,      // escape speed multiplier for a brand new top
+    guardTime: 14,       // s: how long the opening protection takes to wear off
+    ringGuard: 2.1,      // escape speed multiplier for a brand new top
     spinGuard: .32,      // extra escape speed at full spin (gyroscopic stability)
-    lateWall: 1.2,       // escape speed multiplier after the guard (blades reach further than the old circles did)
+    lateWall: 1.17,      // escape speed multiplier after the guard (blades reach further than the old circles did)
     burstEarly: .2,      // burst damage multiplier for a brand new top
-    burstLate: 1.05,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
+    burstLate: .75,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
     burstHitCap: 36,     // most burst damage one contact can do
-    hitDrain: .046,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
+    hitDrain: .030,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
     hitDrainCap: 3.8,    // at most this much spin per hit
-    clashRefund: .62,    // share of the spin a collision costs that a young top keeps (fades to 40 % of this)
+    clashRefund: .68,    // share of the spin a collision costs that a young top keeps (fades to 40 % of this)
     attackRefund: .38,   // attack-type blades are built for contact: they keep this much more
     refundCap: .9,
     dashKeep: .94        // spin kept by an X Dash (was .855)

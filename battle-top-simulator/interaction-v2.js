@@ -10,14 +10,15 @@
 (() => {
   const TUNE = {
     hunt: { attack: 1, balance: .8, defense: .45, stamina: .4 },
-    homing: 58,            // px/s² at full aggression
-    lunge: 118,            // px/s added by a lunge at full aggression
-    lungeCooldown: [1.25, 2.1],
+    homing: 64,            // px/s² at full aggression
+    lunge: 215,            // px/s added by a lunge at full aggression
+    lungeCooldown: [1.4, 2.2],
     stealRate: .010,       // share of the spin gap moved per contact step (opposite spins)
     stealImpact: .00009,
     sameSpinPush: .0085,   // extra separation per unit of combined rim speed (same spins)
     knock: .30,            // first-frame knockback per unit of closing speed
     attackKnock: 1.45,
+    heft: 1.1,             // how strongly the weight ratio scales that push
     grindFrames: 4,
     grindDrain: .006,
     burstAttack: .6,
@@ -76,13 +77,14 @@
       const ux = tx / td, uy = ty / td;
       // steady homing, strongest at middle distance so tops do not glue together
       const near = clamp((d - (this.r + foe.r)) / (this.r * 2.5), 0, 1);
-      const homing = TUNE.homing * aggr * near * (1 - (this.ixSteering || 0) * .8);
+      const agile = this.wtAgile || 1;                                       // a heavy top is slow to turn on its rival
+      const homing = TUNE.homing * aggr * near * agile * (1 - (this.ixSteering || 0) * .8);
       this.vx += ux * homing * dt; this.vy += uy * homing * dt;
       // lunge when lined up and in range
       if (this.ixLungeCd <= 0 && d > this.r + foe.r + 4 && d < innerR * 1.15) {
         const heading = speed > 1 ? (this.vx * ux + this.vy * uy) / speed : 0;
         if (heading > .25 || speed < 70) {
-          const push = TUNE.lunge * aggr * (.75 + .25 * clamp(d / innerR, 0, 1));
+          const push = TUNE.lunge * aggr * agile * (.75 + .25 * clamp(d / innerR, 0, 1));
           this.vx += ux * push; this.vy += uy * push;
           this.impactBoost = Math.max(this.impactBoost || 0, 34 * aggr);
           this.ixLunge = 1; this.ixStats.lunges++;
@@ -158,7 +160,8 @@
       const guard = clamp(1.16 - (dst.c.d || 60) / 170 - (dst.c.w || 70) / 520, .35, 1);
       const striking = src.ixLunge > .2, braced = dst.ixLunge > .2 && !striking;
       // the top that lunged leads with its blade: it hits harder and takes less back
-      const dv = impact * TUNE.knock * atk * guard * (striking ? 1.3 : 1) * (dst.ixLunge > .2 ? .6 : 1) * (braced ? 1 : 1);
+      const heft = Math.pow((src.mass || 1) / (dst.mass || 1), TUNE.heft);       // the heavier one barely moves, the lighter one flies
+      const dv = impact * TUNE.knock * atk * guard * heft * (striking ? 1.3 : 1) * (dst.ixLunge > .2 ? .6 : 1);
       dst.vx += sx * dv; dst.vy += sy * dv;
       dst.impactBoost = Math.max(dst.impactBoost || 0, dv * .62);
       dst.tiltVel = (dst.tiltVel || 0) + dv * .0021 / (dst.tip?.stability || 1);

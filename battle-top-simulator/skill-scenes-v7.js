@@ -230,9 +230,9 @@
   function pump() { if (!window.ArenaUpdate && performance.now() < 6000) return void setTimeout(pump, 120); ticking = false; const f = jobs.shift(); if (!f) return; try { f(); } catch (e) { console.error(e); } if (jobs.length) { ticking = true; idle(pump); } }
   function warm(c) {
     if (!c || !A3.ok) return; const kind = c.splitTop ? 'twin' : c.skyPouncer ? 'sky' : c.charmAura || c.charmEngine ? 'charm' : c.rageEngine ? 'rage' : c.adaptiveMorph ? 'morph' : c.taijiV2 ? 'taiji' : c.sevenSword ? 'sword' : c.timeStopEngine ? 'chrono' : c.juggernautEngine ? 'colossus' : c.counterTarget === 'wizardRod' ? 'breaker' : c.shape === 'wooden' ? 'wooden' : '';
-    jobs.push(() => F7.modelFor({ c })); for (const n of [...(NEEDS[kind] || []), ...(BY_SHAPE[c.shape] || [])]) jobs.push(() => X.model(n));
-    if (kind === 'morph') for (const m of ['swift', 'aegis', 'viper', 'reaper']) jobs.push(() => F7.modelFor({ c, morphMode: m }));
-    if (kind === 'twin') jobs.push(() => F7.modelFor({ c: { ...c, combo: 'Split Core・Free Point', shape: 'twinNovaChild', splitTop: false, primary: c.secondary, secondary: c.primary, accent: '#fff6be', metal: '#dcecff' } }));
+    jobs.push(() => F7.modelFor({ c }), () => F7.modelFor({ c }, false)); for (const n of [...(NEEDS[kind] || []), ...(BY_SHAPE[c.shape] || [])]) jobs.push(() => X.model(n));
+    if (kind === 'morph') for (const m of ['swift', 'aegis', 'viper', 'reaper']) jobs.push(() => F7.modelFor({ c, morphMode: m }, false));
+    if (kind === 'twin') jobs.push(() => F7.modelFor({ c: { ...c, combo: 'Split Core・Free Point', shape: 'twinNovaChild', splitTop: false, primary: c.secondary, secondary: c.primary, accent: '#fff6be', metal: '#dcecff' } }, false));
     if (!ticking) { ticking = true; idle(pump); }
   }
   const prevPanel = renderPanel; renderPanel = function (id) { prevPanel(id); warm(cfg[id]); }; warm(cfg.p1); warm(cfg.p2);

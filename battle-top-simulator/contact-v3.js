@@ -7,6 +7,8 @@
    - every push also tips the tops: the lean follows the gyroscope (sideways to the push, and further
      the slower the top spins), and a blade that gets under the other one lifts it;
    - bounciness and grip come from what the blades are made of (metal, heavy metal, stone, wood, glass);
+   - weight is real: a heavy top shoves a light one away and hardly moves itself, gets going more slowly,
+     and a hard blow lifts a top off the floor; it drops back with a thud that brakes and shakes it;
    - the outer wall grips the spinning blades and throws them along it; a leaning top scrapes the floor
      with its low edge; on the X line the tip meshes with the rail, rides it and is shot at the rival.
    Everything runs inside the fixed 120 Hz step with deterministic maths only. */
@@ -15,7 +17,7 @@
   const TUNE = {
     size: 1.46,            // tops are drawn and collide this much larger than before (closer to a real stadium)
     bite: { attack: .34, balance: .25, defense: .17, stamina: .13 },   // share of the blade's rim speed that drives a smash
-    maxDv: 260,            // most speed one contact can add
+    maxDv: 300,            // most speed one contact can add
     grip: 1,               // friction scale between tops
     wear: .0001,           // spin lost to the blow itself, per unit of closing speed
     lean: .24,             // how high above the balance point blades meet (share of the radius)
@@ -24,6 +26,10 @@
     wallGrip: .11, wallSpin: .4, wallKick: .10, rimWear: .99,
     scrapeDrag: 4.5, scrapeKick: 95, scrapeBounce: 14,
     fatigue: { from: 24, per: .055, max: 2.6 },   // tips wear smooth: long stand-offs run down faster
+    weight: { mid: 84, spread: .024, min: .8, max: 2.2, agile: .55 },            // mass doubles over about 29 points of weight
+    hop: { per: .86, from: 48, max: 236, under: .5, g: 1300, bounce: .30, brake: .0010, brakeMax: .20, shake: .0040, wall: .30, over: .42, clear: 7, pass: 30, bounceMax: 92 },
+    drop: { h: 150, v: 500, soft: .35 },                                           // every top is launched from above and slams into the bowl
+    skid: { time: .34, from: 120, k: .95 },                                       // a struck top digs in and slides to a halt
     ride: { base: .24, perRail: .13, grip: .15, guide: 15, speed: 205, perGear: 92, perSpin: 1.15, cost: .04 }
   };
   const PI = Math.PI;
@@ -37,6 +43,15 @@
   function clearanceOf(c) {
     const m = String(c.combo || '').match(/(\d+)\s*-\s*(\d+)/), h = m ? clamp(+m[2], 40, 90) : 60;
     return .33 + (h - 60) * .0045;
+  }
+
+  /* thrown up by speed v; it falls back under gravity (see update) */
+  function hop(t, v) { const H = TUNE.hop; if (v > H.from) t.wtV = Math.min(H.max, Math.max(t.wtV, 0) * .4 + (v - H.from) * H.per + 14); }
+  /* what a whole blow (impulse, knockback and all) changed: the harder a top was thrown, the higher it hops */
+  function blow(t, vx0, vy0, lifted) {
+    if (t.out || t.burst || t.timeFrozenBy || t.wtV === undefined) return;
+    const dv = mag(t.vx - vx0, t.vy - vy0); if (dv < 40) return;
+    hop(t, dv * (1 + TUNE.hop.under * Math.max(0, lifted))); if (dv > 60) t.wtSkid = Math.max(t.wtSkid, TUNE.skid.time);
   }
 
   /* a push of speed dv in direction (nx, ny), taken at blade height */
@@ -59,7 +74,7 @@
     return a.r * PA.r + b.r * PB.r;
   }
 
-  const last = { jn: 0, jt: 0, nx: 0, ny: 0, smash: 0, closing: 0 };
+  const last = { jn: 0, jt: 0, nx: 0, ny: 0, smash: 0, closing: 0, under: 0 };
   function solve(a, b) {
     if (a.out || b.out || a.burst || b.burst) return;
     const dx = b.x - a.x, dy = b.y - a.y, d = mag(dx, dy); if (!d) return;
@@ -109,6 +124,7 @@
     const pop = clamp(impact / 430, 0, .72);
     a.lift = clamp(a.lift + pop * (.30 + b.c.a / 260) * (1 + TUNE.under * Math.max(0, -under) * 2), 0, 1);
     b.lift = clamp(b.lift + pop * (.30 + a.c.a / 260) * (1 + TUNE.under * Math.max(0, under) * 2), 0, 1);
+    last.under = under;
     leanKick(a, -Nx, -Ny, jn * a.invMass, 1 + Math.max(0, -under) * .8);
     leanKick(b, Nx, Ny, jn * b.invMass, 1 + Math.max(0, under) * .8);
 
@@ -130,6 +146,8 @@
   Top = class Top extends PreviousTop {
     constructor(index, data) {
       super(index, data);
+      const M = TUNE.weight, m0 = this.mass; this.mass = clamp(1.5 * Math.exp(((+data.w || 0) - M.mid) * M.spread), M.min, M.max); this.invMass = 1 / this.mass; this.inertia *= this.mass / m0;
+      this.wtAgile = Math.pow(1.5 / this.mass, M.agile); this.wtH = data.splitPart ? 0 : TUNE.drop.h; this.wtV = data.splitPart ? 0 : -TUNE.drop.v; this.wtSkid = 0;      // height above the floor, vertical speed, sliding after a blow
       this.r *= TUNE.size; this.inertia *= TUNE.size * TUNE.size; this.invInertia = 1 / this.inertia;
       this.ctClear = clearanceOf(data);
       this.ctRide = 0; this.ctRideDir = 1; this.ctRideSpeed = 0; this.ctRides = 0;
@@ -137,11 +155,33 @@
     }
     update(dt, opponent) {
       if (!this.out && !this.burst) { this.ctGap++; if (this.ctGap > 14) { this.ctTouch = null; this.ctHits = 0; } }
-      super.update(dt, opponent);
+      const air = this.wtH > .6, lift0 = this.lift;
+      if (air) this.lift = Math.max(lift0, .74);                                     // nothing to grip while it is off the floor
+      this.wtLift = lift0; super.update(dt, opponent);
+      if (air) this.lift = Math.min(this.lift, Math.max(0, lift0 - dt * 1.65));
+      if (!this.timeFrozenBy) this.fall(dt);
       if (this.out || this.burst || this.timeFrozenBy || this.skyJumpGhost || this.colossusJumpGhost) return;
       const late = (this.bbAge || 0) - TUNE.fatigue.from;
       if (late > 0) { const w = Math.abs(this.omega); this.omega -= (this.omega < 0 ? -1 : 1) * Math.min(w, Math.min(TUNE.fatigue.max, late * TUNE.fatigue.per) * dt); this.spin = this.omega; }
       this.scrapeFloor(dt);
+    }
+    // up, down, and what the landing does; then the slide after a blow
+    fall(dt) {
+      const H = TUNE.hop;
+      if (this.wtV !== 0 || this.wtH > 0) {
+        this.wtV -= H.g * dt; this.wtH += this.wtV * dt;
+        if (this.wtH <= 0) {
+          const v = -this.wtV, first = v > 420, soft = first ? TUNE.drop.soft : 1; this.wtH = 0; this.wtV = v > 62 ? Math.min(H.bounceMax, v * H.bounce) : 0;
+          if (v > 30 && !this.out && !this.burst) {
+            const k = 1 - Math.min(H.brakeMax, v * H.brake) * soft; this.vx *= k; this.vy *= k; if (!first) { this.omega *= 1 - Math.min(.012, v * .00006); this.spin = this.omega; }
+            this.tiltVel += Math.min(v, 300) * H.shake * soft; fx({ type: 'land', a: this, x: this.x, y: this.y, power: Math.min(v, 420), mass: this.mass, first });
+          }
+        }
+      }
+      if (this.wtSkid > 0) {
+        this.wtSkid -= dt; const S = TUNE.skid, v = mag(this.vx, this.vy);
+        if (this.wtH <= 0 && v > S.from && !(this.ctRide > 0) && !busy(this)) { const k = Math.exp(-S.k * (v - S.from) / 100 * dt); this.vx *= k; this.vy *= k; }
+      }
     }
     // the low edge of a leaning top drags on the floor: it brakes, walks sideways and rattles
     scrapeFloor(dt) {
@@ -202,9 +242,9 @@
       const radial = this.vx * nx + this.vy * ny, tx = -ny, ty = nx;
       if (this.zone === 'inner' && d > innerR - 7 && this.rimCooldown <= 0) {
         // the ridge is low: it is the tip that meets it
-        const outward = Math.max(0, radial), kinetic = .5 * this.mass * outward * outward + this.lift * PHYS.liftEnergy + this.impactBoost * 55;
+        const outward = Math.max(0, radial), kinetic = .5 * this.mass * outward * outward + (this.wtLift ?? this.lift) * PHYS.liftEnergy + this.impactBoost * 55;
         const barrier = .5 * this.mass * PHYS.innerBarrierSpeed * PHYS.innerBarrierSpeed;
-        if (kinetic > barrier) {
+        if (kinetic > barrier || (this.wtH > TUNE.hop.clear && outward > 30)) {          // it can also fly over
           this.zone = 'outer'; this.rimCooldown = .18; this.x = cx + nx * (innerR + 3); this.y = cy + ny * (innerR + 3);
           this.vx *= .93; this.vy *= .93; this.omega *= TUNE.rimWear; this.spin = this.omega; this.lift = clamp(this.lift + .12, 0, 1);
           leanKick(this, -nx, -ny, 34);
@@ -225,9 +265,9 @@
         const phi = Math.atan2(dy, dx); Shapes.probe(this, phi, PW);
         const rw = this.r * PW.r;
         if (d + rw <= outerR - 1) return;
-        const outward = Math.max(0, radial), kinetic = .5 * this.mass * outward * outward + this.lift * PHYS.liftEnergy + this.impactBoost * 70;
+        const outward = Math.max(0, radial), kinetic = .5 * this.mass * outward * outward + (this.wtLift ?? this.lift) * PHYS.liftEnergy + this.impactBoost * 70;
         const opening = Math.abs(Math.sin(phi)) < .22, escape = PHYS.outerBarrierSpeed * (opening ? .72 : 1), barrier0 = .5 * this.mass * escape * escape;
-        const barrier = window.arenaRingGuard ? window.arenaRingGuard(this, barrier0, kinetic, opening) : barrier0;
+        const barrier = (window.arenaRingGuard ? window.arenaRingGuard(this, barrier0, kinetic, opening) : barrier0) * (1 - TUNE.hop.over * clamp(this.wtH / 14, 0, 1) * (1 - (window.ArenaBalance ? window.ArenaBalance.youth(this) : 0) * .9));
         if (kinetic > barrier && outward > 40) {
           this.out = true; shake = Math.max(shake, 13); flash = Math.max(flash, .6);
           addLog(`${this.c.name} 的動能與離地量足以${opening ? '穿過外層缺口' : '越過外牆'}，正式出局！`);
@@ -243,7 +283,7 @@
         const vt = vt0 * .94 + jt;
         this.vx = tx * vt + nx * back; this.vy = ty * vt + ny * back;
         this.omega += jt / (.52 * rw) * TUNE.wallSpin; this.omega *= TUNE.rimWear; this.spin = this.omega;
-        this.lift *= .55; this.rimCooldown = .10; this.ctRide = 0;
+        this.lift *= .55; this.rimCooldown = .10; this.ctRide = 0; hop(this, (outward - back) * TUNE.hop.wall + 30);
         leanKick(this, -nx, -ny, outward - back);
         fx({ type: 'wall', a: this, x: cx + nx * outerR, y: cy + ny * outerR, ux: nx, uy: ny, power: outward + kick, spin: sg, mat: PW.sh.matName });
       }
@@ -254,6 +294,7 @@
   const previousCollide = collide;
   collide = function (a, b) {
     if (!a || !b || a.out || b.out || a.burst || b.burst || teamOf(a) === teamOf(b)) return previousCollide(a, b);
+    if (Math.abs((a.wtH || 0) - (b.wtH || 0)) > TUNE.hop.pass) return;           // one flies over the other
     if (!(a.phaseInvisible || b.phaseInvisible || a.skyJumpGhost || b.skyJumpGhost)) {
       const dx = b.x - a.x, dy = b.y - a.y, d = mag(dx, dy);
       if (d > 0 && d < a.r + b.r) {
@@ -261,11 +302,14 @@
         a.ctRide = b.ctRide = 0;                                  // a collision knocks a top off the rail
       }
     }
-    return previousCollide(a, b);
+    const ax = a.vx, ay = a.vy, bx = b.vx, by = b.vy; last.under = 0;
+    const r = previousCollide(a, b);
+    blow(a, ax, ay, -last.under); blow(b, bx, by, last.under);
+    return r;
   };
 
   // the hand-made same-spin push and knockback stood in for blade faces: now they only add flavour
   const I = window.ArenaInteraction?.TUNE;
-  if (I) Object.assign(I, { sameSpinPush: .0022, knock: .15, stealRate: .007 });
+  if (I) Object.assign(I, { sameSpinPush: .0022, knock: .19, stealRate: .007 });
   document.documentElement.dataset.arenaContact = 'v3';
 })();

@@ -44,7 +44,7 @@ Top=class Top extends VisualTop{
   this.precession+=sign*(.72+3.15*low*low)*(1+this.tilt*.9)/stability*dt;this.nutationPhase+=(5.2+10.5*low)*dt;
   const target=this.baseTilt+Math.pow(low,1.55)*(.48/stability)+this.lift*.09,spring=17*stability,damping=5.5*Math.sqrt(stability),nut=Math.sin(this.nutationPhase)*(.018+.055*low);
   this.tiltVel+=((target-this.tilt)*spring-this.tiltVel*damping+nut)*dt;this.tilt=clamp(this.tilt+this.tiltVel*dt,.018,.92);
-  const driveAngle=this.precession+sign*Math.PI/2,contact=1-clamp(this.lift,0,.82),drive=this.tip.drive*w*(.06+this.tilt)*3.05*contact;
+  const driveAngle=this.precession+sign*Math.PI/2,contact=1-clamp(this.lift,0,.82),drive=this.tip.drive*w*(.06+this.tilt)*3.05*contact*(this.wtAgile||1);
   this.vx+=Math.cos(driveAngle)*drive*dt;this.vy+=Math.sin(driveAngle)*drive*dt;
   const drag=Math.exp(-(.018+this.tip.mu*(.21+this.tilt*.92)+(this.zone==='outer'?.09:0))*contact*dt);this.vx*=drag;this.vy*=drag;
   const speed=mag(this.vx,this.vy),rimRub=Math.pow(Math.max(0,this.tilt-.29),2)*19;
