@@ -22,11 +22,14 @@ body.phase-battle .online-box .online-msg{margin:0;padding:5px 4px;background:no
 /* an installed app reaches under the status bar and the notch: keep them free */
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 @media(max-width:840px){.btns{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}}
+.relay-mode-control label>span{white-space:nowrap}
+@media(max-width:430px){h1{white-space:nowrap}.meta-badge{display:none}}                        /* the title in one line */
 /* … held upright, names, arena, moves, state, score and buttons fit on one screen; on a short screen the title goes first, then the arena gives way.
    svh, not dvh: the arena must not change size while the browser's bars slide in and out */
 @media(orientation:portrait){
   body.phase-battle{--rest:300px}
   body.phase-battle .app{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  body.phase-battle .btns>button.pause{flex:1 1 0}                                              /* alone in the bar on the second player's screen */
   body.phase-battle .arena-shell{max-width:min(740px,calc(100vh - var(--rest) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));margin-inline:auto}
   @supports(height:100svh){body.phase-battle .arena-shell{max-width:min(740px,calc(100svh - var(--rest) - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}}
 }
