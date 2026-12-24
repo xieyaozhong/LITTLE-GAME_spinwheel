@@ -191,7 +191,7 @@
   const previousDrawScene=drawScene;
   drawScene=function(){
     previousDrawScene();
-    if(!fxBursts.length)return;
+    if(!fxBursts.length||window.ArenaStageFx)return;   // the 3D stage draws contacts itself
     ctx.save();
     fxBursts.forEach(drawImpactBurst);
     ctx.restore();

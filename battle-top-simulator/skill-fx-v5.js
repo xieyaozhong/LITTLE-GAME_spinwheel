@@ -96,7 +96,7 @@
     }
   }
   const baseArena = drawArenaBase;
-  drawArenaBase = function () { baseArena(); try { if (tops.length) floor(); } catch (e) { console.error(e); } };
+  drawArenaBase = function () { baseArena(); try { if (tops.length) window.ArenaSkillFx5.floor(); } catch (e) { console.error(e); } };
 
   /* =================== live layer (over the top while a state lasts) =================== */
   function live(t, kind) {

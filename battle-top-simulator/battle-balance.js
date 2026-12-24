@@ -11,18 +11,18 @@
 (() => {
   const TUNE = {
     guardTime: 13,       // s: how long the opening protection takes to wear off
-    ringGuard: 1.6,      // escape speed multiplier for a brand new top
+    ringGuard: 1.8,      // escape speed multiplier for a brand new top
     spinGuard: .32,      // extra escape speed at full spin (gyroscopic stability)
-    lateWall: 1.0,       // escape speed multiplier after the guard (1 = original)
-    burstEarly: .34,     // burst damage multiplier for a brand new top
-    burstLate: 1.6,      // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
-    burstHitCap: 50,     // most burst damage one contact can do
-    hitDrain: .03,       // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
-    hitDrainCap: 3.2,    // at most this much spin per hit
-    clashRefund: .45,    // share of the spin a collision costs that a young top keeps (fades to 40 % of this)
-    attackRefund: .3,    // attack-type blades are built for contact: they keep this much more
-    refundCap: .75,
-    dashKeep: .9         // spin kept by an X Dash (was .855)
+    lateWall: 1.2,       // escape speed multiplier after the guard (blades reach further than the old circles did)
+    burstEarly: .2,      // burst damage multiplier for a brand new top
+    burstLate: 1.05,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
+    burstHitCap: 36,     // most burst damage one contact can do
+    hitDrain: .046,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
+    hitDrainCap: 3.8,    // at most this much spin per hit
+    clashRefund: .62,    // share of the spin a collision costs that a young top keeps (fades to 40 % of this)
+    attackRefund: .38,   // attack-type blades are built for contact: they keep this much more
+    refundCap: .9,
+    dashKeep: .94        // spin kept by an X Dash (was .855)
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -38,6 +38,8 @@
   };
   const youth = t => 1 - smooth((t.bbAge || 0) / TUNE.guardTime);        // 1 at launch → 0 after guardTime
   const spinShare = t => clamp((t.energy || 0) / 100, 0, 1);
+  // how much a top lives off its hits: attack blades, and other tops standing on an aggressive tip
+  const striker = t => t.splitPart ? .3 : t.c?.type === 'attack' ? 1 : clamp(((t.tip?.rail || 0) - .8) / .28, 0, 1) * .85;
 
   window.arenaRingGuard = (t, barrier0, kinetic, opening) => {
     const y = youth(t);
@@ -66,7 +68,7 @@
     const refund = (t, w0) => {
       const w1 = t.omega || 0;
       if (!w0 || Math.sign(w1) !== Math.sign(w0) || Math.abs(w1) >= Math.abs(w0)) return;
-      const k = Math.min(TUNE.refundCap, TUNE.clashRefund * (.4 + .6 * youth(t)) + (t.c?.type === 'attack' ? TUNE.attackRefund : 0));
+      const k = Math.min(TUNE.refundCap, TUNE.clashRefund * (.4 + .6 * youth(t)) * (t.splitPart ? .6 : 1) + TUNE.attackRefund * striker(t));
       t.omega = w1 + Math.sign(w0) * (Math.abs(w0) - Math.abs(w1)) * k; t.spin = t.omega;
     };
     refund(a, wa); refund(b, wb);
@@ -75,14 +77,14 @@
     if (dv < 60 || !TUNE.hitDrain) return;
     const hit = (t, s, share) => {
       const w = Math.abs(t.omega || 0); if (!w) return;
-      if (s.c?.type !== 'attack') return;                                   // only attack blades bite this way
-      const d = Math.min(TUNE.hitDrainCap, dv * share * TUNE.hitDrain * ((s.c?.a || 60) / 100)) * (.6 + .4 * spinShare(t));
+      const k = striker(s); if (k <= 0) return;                             // only striking blades bite this way
+      const d = Math.min(TUNE.hitDrainCap, dv * share * TUNE.hitDrain * ((s.c?.a || 60) / 100)) * (.6 + .4 * spinShare(t)) * k;
       t.omega -= Math.sign(t.omega) * Math.min(w * .08, d); t.spin = t.omega;
     };
     const ia = a.invMass || 1, ib = b.invMass || 1;
     hit(a, b, ia / (ia + ib)); hit(b, a, ib / (ia + ib));
   };
 
-  window.ArenaBalance = { TUNE, youth };
+  window.ArenaBalance = { TUNE, youth, striker };
   document.documentElement.dataset.arenaBalance = 'v1';
 })();

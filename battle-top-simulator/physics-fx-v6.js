@@ -69,7 +69,7 @@
     for (let i = 0; i < n && chips.length < 90; i++) {
       const a = rr(0, TAU), v = rr(.35, 1) * speed;
       chips.push({ x, y, z: rr(2, 8), vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rr(.4, 1) * up, rot: rr(0, TAU), vr: rr(-14, 14),
-        s: rr(2.2, 5.2) * size, col: colors[i % colors.length], life: rr(2.2, 3.4), sides: R() < .5 ? 3 : 4, bounce: 0 });
+        s: rr(1.5, 3.4) * size, col: colors[i % colors.length], life: rr(1.0, 2.0), sides: R() < .5 ? 3 : 4, bounce: 0 });
     }
   }
   function crack(x, y, r, col) {
@@ -358,11 +358,12 @@
       }
       const ice = g.frozen, sp = Math.hypot(g.vx, g.vy), base = .2 + g.tone * .16 + Math.min(.22, sp / 1100);
       const col = ice > .05 ? `rgba(${170 - 60 * ice},215,255,${(base + .25 * ice) * g.a})` : `rgba(${200 + g.tone * 30},${210 + g.tone * 20},228,${base * g.a})`;
+      const gs = g.s / Math.sqrt(window.ArenaCamera?.z || 1);                      // dust stays fine when the camera is close
       if (sp > 45 && ice < .5) {                       // moving dust streaks along its path
         const k = Math.min(.05, 9 / sp);
-        ctx.strokeStyle = col; ctx.lineWidth = g.s * .75; ctx.lineCap = 'round';
+        ctx.strokeStyle = col; ctx.lineWidth = gs * .75; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(g.x - g.vx * k, g.y - g.vy * k); ctx.lineTo(g.x, g.y); ctx.stroke();
-      } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(g.x, g.y, g.s * .5, 0, TAU); ctx.fill(); }
+      } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(g.x, g.y, gs * .5, 0, TAU); ctx.fill(); }
     }
     // chip shadows
     for (const c of chips) { const sh = clamp(1 - c.z / 80, .1, 1); ctx.fillStyle = `rgba(0,0,0,${.32 * sh * Math.min(1, c.life * 2)})`; ctx.beginPath(); ctx.ellipse(c.x + c.z * .25, c.y + c.z * .4, c.s, c.s * .55, 0, 0, TAU); ctx.fill(); }
@@ -376,7 +377,7 @@
       if (g.z <= .5) continue;
       const lift = clamp(g.z / 40, 0, 1), ice = g.frozen;
       ctx.fillStyle = ice > .05 ? `rgba(180,230,255,${(.55 + .3 * lift) * g.a})` : `rgba(236,241,250,${(.45 + .4 * lift) * g.a})`;
-      const s = g.s * (1 + lift * .5); ctx.beginPath(); ctx.arc(g.x, g.y - g.z * .45, s * .5, 0, TAU); ctx.fill();
+      const s = g.s / Math.sqrt(window.ArenaCamera?.z || 1) * (1 + lift * .5); ctx.beginPath(); ctx.arc(g.x, g.y - g.z * .45, s * .5, 0, TAU); ctx.fill();
     }
     // debris: tumbling chips lit as they turn
     for (const c of chips) {
@@ -386,7 +387,8 @@
       ctx.fillStyle = c.col; ctx.beginPath();
       for (let i = 0; i < c.sides; i++) { const a = i / c.sides * TAU, r = c.s * (i % 2 ? .7 : 1); i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
       ctx.closePath(); ctx.fill();
-      ctx.fillStyle = `rgba(255,255,255,${.5 * shade - .15})`; ctx.fill();
+      ctx.fillStyle = `rgba(4,8,18,${.62 - .5 * shade})`; ctx.fill();                                              // a flake of metal: dark, with one lit facet
+      ctx.beginPath(); ctx.moveTo(c.s, 0); ctx.lineTo(0, c.s * .75); ctx.lineTo(-c.s * .2, 0); ctx.closePath(); ctx.fillStyle = `rgba(255,255,255,${.85 * shade - .25})`; ctx.fill();
       ctx.restore();
     }
     // the outer wall lights up where it stops (or loses) a top
@@ -415,10 +417,10 @@
   drawArenaBase = function () { prevArena(); try { if (tops.length) drawFloor(); } catch (e) { console.error(e); } };
   const prevDraw = drawScene;
   drawScene = function () {
-    const now = performance.now(), dt = clamp((now - (lastNow || now)) / 1000, 0, .05); lastNow = now;
+    const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), dt = clamp((now - (lastNow || now)) / 1000, 0, .05); lastNow = now;
     try { if (tops.length && !(paused && running)) step(dt); } catch (e) { console.error(e); }
     // camera punch: the whole picture briefly pushes in on big moments (a transform, no extra copy)
-    const z = !reduce && tops.length ? punch : 0;
+    const z = !reduce && tops.length && !window.ArenaCamera ? punch : 0;      // the director's camera takes over when present
     ctx.save();
     if (z > .003) { ctx.translate(W / 2, H / 2); ctx.scale(1 + z, 1 + z); ctx.translate(-W / 2, -H / 2); }
     try {

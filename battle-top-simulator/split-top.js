@@ -275,7 +275,7 @@
    if(n===7)accumulator=0;
    bars();
   }else{effects(frame);accumulator=0}
-  requestAnimationFrame(loop);
+  requestAnimationFrame(ts=>loop(ts));
   try{drawScene()}catch(error){if(!loop.drawError){loop.drawError=true;console.error(error)}}
  };
 

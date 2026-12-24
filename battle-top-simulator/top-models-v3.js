@@ -355,6 +355,7 @@
 
   // panel previews
   function refreshPreview(id) {
+    if (document.documentElement.dataset.arenaModels === 'v7') return;       // the solid models draw the previews themselves
     const host = document.querySelector('#' + id + ' .model-preview'), c = cfg[id]; if (!host || !c) return;
     const canvas = host.querySelector('canvas'); if (!canvas) return;
     const g2 = canvas.getContext('2d'); if (!g2) return;

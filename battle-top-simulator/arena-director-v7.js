@@ -1,0 +1,88 @@
+/* Arena director V7 — time and camera for the battle picture.
+   - ArenaTime: heavy hits, knockouts and signature skills briefly slow the battle down. The cue comes from the
+     battle's own events, so both phones of an online match slow down at the same moment; the physics itself
+     still runs in fixed steps and gives the same result.
+   - ArenaCamera: follows the tops, closer when they fight, wide when they part, and leans in on skills. The
+     button in the corner switches to the full view.
+   Drawing and pacing only. */
+(() => {
+  const { min, max, abs, exp, hypot, round } = Math, clamp = (v, a, b) => max(a, min(b, v)), reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const teamOf = t => t?.teamIndex ?? (t?.index ? 1 : 0), alive = t => !!t && !t.out && !t.burst;
+
+  /* ---------- time ---------- */
+  const cues = []; let real = performance.now(), virtual = real, scale = 1, lastBig = -1e9;
+  const T = window.ArenaTime = {
+    now: () => virtual, get scale() { return scale; },
+    /* hold: ms of real time at `s` speed, then `out` ms easing back to normal */
+    slow(ms, s, out = 160) { if (reduced.matches) return; cues.push({ t: performance.now(), ms, s, out }); if (cues.length > 6) cues.shift(); },
+    tick() {
+      const now = performance.now(), dt = clamp(now - real, 0, 100); real = now; let k = 1;
+      for (let i = cues.length - 1; i >= 0; i--) { const c = cues[i], a = now - c.t; if (a > c.ms + c.out || a < 0) { cues.splice(i, 1); continue; } const e = a <= c.ms ? 0 : (a - c.ms) / c.out; k = min(k, c.s + (1 - c.s) * e * e); }
+      scale = running && !paused ? k : 1; virtual += dt * scale; return dt;
+    },
+    clear() { cues.length = 0; scale = 1; }
+  };
+
+  /* ---------- camera ---------- */
+  const KEY = 'spinarena.camera'; let mode = 'follow'; try { mode = localStorage.getItem(KEY) || (reduced.matches ? 'full' : 'follow'); } catch (_) { }
+  const C = { x: 300, y: 300, z: 1, vx: 0, vy: 0, vz: 0, over: 0 }, focus = { until: 0, a: null, b: null, z: 2.3, from: 0 }, exit = { until: 0, x: 0, y: 0 };
+  const phone = () => cv.getBoundingClientRect().width < 520;
+  const spring = (k, target, w, dt) => { const v = 'v' + k, d = C[k] - target, f = C[v] + w * d; C[k] = target + (d + f * dt) * exp(-w * dt); C[v] = (C[v] - w * f * dt) * exp(-w * dt); };   // critically damped
+  let endAt = 0, wasRunning = false;
+  function aim(dt, now) {
+    let tx = W / 2, ty = H / 2, tz = 1; const half = W / 2, live = tops.filter(alive);
+    if (running && !wasRunning) { C.x = tx; C.y = ty; C.z = 1; C.vx = C.vy = C.vz = 0; focus.until = exit.until = 0; endAt = 0; } if (!running && wasRunning) endAt = now; wasRunning = running;
+    if (mode === 'follow' && live.length && (running || now - endAt < 1700)) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const seen = now < focus.until ? live.filter(t => t === focus.a || t === focus.b) : live;
+      for (const t of seen.length ? seen : live) { const m = t.r * 1.9 + 10, lx = clamp((t.vx || 0) * .14, -40, 40), ly = clamp((t.vy || 0) * .14, -40, 40); x0 = min(x0, t.x - m, t.x + lx - m); x1 = max(x1, t.x + m, t.x + lx + m); y0 = min(y0, t.y - m - (t.skyJumpHeight || 0) * 26, t.y + ly - m); y1 = max(y1, t.y + m, t.y + ly + m); }
+      const need = max(x1 - x0, y1 - y0) / 2, top = now < focus.until ? focus.z : phone() ? 2.15 : 1.8; tz = clamp(half * .97 / max(need, 1), 1, !running ? min(top, 1.8) : top); tx = (x0 + x1) / 2; ty = (y0 + y1) / 2;
+      if (time < .4) tz = 1 + (tz - 1) * clamp((time - .04) / .20, 0, 1);                    // open wide, then close in for the first clash
+    }
+    if (mode === 'follow' && now < exit.until) { tx = exit.x; ty = exit.y; tz = phone() ? 1.9 : 1.65; }                          // watch the loser fly over the wall
+    const leaving = mode === 'follow' && now < exit.until; C.over += ((leaving ? 64 : 0) - C.over) * (1 - exp(-dt * (leaving ? 9 : 5))); const wide = half / tz - (leaving ? 64 : 0); tx = clamp(tx, wide, W - wide); ty = clamp(ty, wide, H - wide);
+    const quick = now < exit.until ? 10 : time < .9 ? 11 : now < focus.until ? 7.5 : 4.2; spring('z', tz, tz < C.z ? 7 : quick * .72, dt); C.z = clamp(C.z, 1, 2.6); spring('x', tx, quick, dt); spring('y', ty, quick, dt);
+    const h = half / C.z - C.over; C.x = clamp(C.x, h, W - h); C.y = clamp(C.y, h, H - h); if (C.z < 1.002 && C.over < .5) { C.z = 1; C.x = W / 2; C.y = H / 2; }
+  }
+  window.ArenaCamera = {
+    get x() { return C.x; }, get y() { return C.y; }, get z() { return C.z; }, get mode() { return mode; },
+    toScreen: (x, y) => [(x - C.x) * C.z + W / 2, (y - C.y) * C.z + H / 2, C.z], toWorld: (x, y) => [(x - W / 2) / C.z + C.x, (y - H / 2) / C.z + C.y, C.z],
+    look(a, b, ms = 900, z = 2.4) { const now = performance.now(); if (mode !== 'follow' || reduced.matches) return; focus.a = a; focus.b = b; focus.z = phone() ? z : min(z, 2.1); focus.until = max(now + ms, focus.a === a ? focus.until : 0); },
+    set(m) { mode = m === 'full' ? 'full' : 'follow'; try { localStorage.setItem(KEY, mode); } catch (_) { } paint(); }
+  };
+
+  /* ---------- cues from the battle ---------- */
+  let cursor = null;
+  function listen(now) {
+    const q = window.ArenaFXQueue; if (!q) return; const seen = cursor; let i = q.length - 1; while (i >= 0 && q[i] !== seen) i--;
+    for (const e of q.slice(i + 1)) {
+      if (e.type === 'hit' && e.tier >= 3 && now - lastBig > 420) { lastBig = now; T.slow(clamp(34 + (e.dv || e.impact || 0) * .10, 40, 95), .07, 130); }
+      else if (e.type === 'burst') { lastBig = now; T.slow(170, .06, 620); C.vz += 1.2; }
+      else if (e.type === 'out') { lastBig = now; T.slow(120, .16, 520); if (e.a) { const d = hypot(e.a.x - W / 2, e.a.y - H / 2) || 1; exit.x = e.a.x + (e.a.x - W / 2) / d * 30; exit.y = e.a.y + (e.a.y - H / 2) / d * 30; exit.until = now + 1050; } }
+    }
+    cursor = q.length ? q[q.length - 1] : null;
+  }
+
+  /* ---------- the button ---------- */
+  const host = document.querySelector('.arena'); let btn = null, cutIn = false;
+  function paint() { if (!btn) return; const f = mode === 'follow'; btn.setAttribute('aria-pressed', String(f)); btn.title = f ? '鏡頭跟隨中，點一下看全場' : '全場畫面，點一下讓鏡頭跟隨'; btn.setAttribute('aria-label', btn.title); btn.innerHTML = f ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg><span>跟隨</span>' : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg><span>全場</span>'; }
+  if (host) {
+    btn = document.createElement('button'); btn.type = 'button'; btn.className = 'camera-btn'; host.appendChild(btn); paint();
+    for (const n of ['pointerdown', 'touchstart', 'mousedown']) btn.addEventListener(n, e => e.stopPropagation()); btn.addEventListener('click', e => { e.stopPropagation(); window.ArenaCamera.set(mode === 'follow' ? 'full' : 'follow'); });
+    const css = document.createElement('style'); css.textContent = '.camera-btn{position:absolute;right:8px;top:8px;z-index:6;display:flex;align-items:center;gap:5px;min-height:34px;padding:0 10px 0 8px;border:1px solid #ffffff2e;border-radius:999px;background:#0a1322cc;color:#dcebff;font:700 12px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;transition:opacity .14s}.arena .battle-telemetry{transition:opacity .14s}.arena.cut-in .battle-telemetry,.arena.cut-in .camera-btn{opacity:0}.camera-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.camera-btn[aria-pressed=true]{border-color:#5fd0ff77;color:#a9e6ff}.camera-btn:focus-visible{outline:2px solid #ffd277;outline-offset:2px}'; document.head.appendChild(css);
+  }
+
+  /* ---------- the outermost layer of every frame ---------- */
+  const prev = drawScene;
+  const away = () => !running && /\bphase-(select|result)\b/.test(document.body.className);     // the arena is hidden while picking and on the result page
+  drawScene = function () {
+    if (away()) { T.tick(); window.ArenaStage?.prepare?.(); return; }
+    const dt = T.tick() / 1000, now = performance.now(), white = flash; listen(now); aim(min(dt, .05), now); flash = 0;                 // the white flash belongs to the screen, not to the arena
+    if (C.over > .3) { ctx.fillStyle = '#060a14'; ctx.fillRect(0, 0, W, H); }
+    ctx.save();
+    try { if (C.z > 1.001 || C.over > .3) { ctx.translate(W / 2, H / 2); ctx.scale(C.z, C.z); ctx.translate(-C.x, -C.y); } prev(); } finally { flash = white; ctx.restore(); }
+    if (white > 0) { ctx.fillStyle = `rgba(255,255,255,${white * .22})`; ctx.fillRect(0, 0, W, H); }
+    window.ArenaOverlay?.draw?.(now);                                          // screen-space layer (cut-ins), above the camera
+    const cut = !!window.ArenaOverlay?.cuts?.length; if (cut !== cutIn) { cutIn = cut; host?.classList.toggle('cut-in', cut); }      // read-outs step aside for a cut-in
+  };
+  document.documentElement.dataset.arenaDirector = 'v7';
+})();

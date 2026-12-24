@@ -129,7 +129,7 @@
     const host=document.querySelector('#'+id+' .model-preview'),c=cfg[id];if(!host||!c)return;
     host.classList.add('forged-preview');host.dataset.mark='';
     let canvas=host.querySelector('canvas');if(!canvas){canvas=document.createElement('canvas');canvas.width=520;canvas.height=240;canvas.setAttribute('role','img');host.replaceChildren(canvas)}
-    canvas.setAttribute('aria-label',c.name+' 陀螺模型');const g=canvas.getContext('2d');if(!g)return;g.clearRect(0,0,520,240);
+    canvas.setAttribute('aria-label',c.name+' 陀螺模型');if(document.documentElement.dataset.arenaModels==='v7')return;const g=canvas.getContext('2d');if(!g)return;g.clearRect(0,0,520,240);
     render(g,{c,x:260,y:106,r:83,angle:-.36,energy:100,tilt:.16,precession:.5,team:id==='p1'?'#4acfff':'#ff5d83'});
   }
   const oldPanel=renderPanel;renderPanel=function(id){oldPanel(id);refreshPreview(id)};

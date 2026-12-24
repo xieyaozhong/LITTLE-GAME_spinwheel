@@ -9,7 +9,7 @@
    reports what happened to the visual layer through ArenaFXQueue (data only). */
 (() => {
   const TUNE = {
-    hunt: { attack: 1, balance: .55, defense: .16, stamina: .07 },
+    hunt: { attack: 1, balance: .8, defense: .45, stamina: .4 },
     homing: 58,            // px/s² at full aggression
     lunge: 118,            // px/s added by a lunge at full aggression
     lungeCooldown: [1.25, 2.1],
@@ -19,7 +19,7 @@
     knock: .30,            // first-frame knockback per unit of closing speed
     attackKnock: 1.45,
     grindFrames: 4,
-    grindDrain: .0105,
+    grindDrain: .006,
     burstAttack: .6,
     burstOther: .9,
     burstCap: 62,

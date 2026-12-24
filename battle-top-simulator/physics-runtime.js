@@ -1,5 +1,6 @@
 const burstGain=(t,g)=>window.arenaBurstGain?window.arenaBurstGain(t,g):g;
 collide=function(a,b){
+ if(window.ArenaContact)return window.ArenaContact.solve(a,b);   // blade-shaped contact (contact-v3.js); the circle solver below is the fallback
  if(a.out||b.out||a.burst||b.burst)return;const dx=b.x-a.x,dy=b.y-a.y,d=mag(dx,dy),min=a.r+b.r;if(!d||d>=min)return;
  const nx=dx/d,ny=dy/d,overlap=min-d,totalInv=a.invMass+b.invMass;a.x-=nx*overlap*a.invMass/totalInv;a.y-=ny*overlap*a.invMass/totalInv;b.x+=nx*overlap*b.invMass/totalInv;b.y+=ny*overlap*b.invMass/totalInv;
  const rax=nx*a.r,ray=ny*a.r,rbx=-nx*b.r,rby=-ny*b.r,vax=a.vx-a.omega*ray,vay=a.vy+a.omega*rax,vbx=b.vx-b.omega*rby,vby=b.vy+b.omega*rbx,rvx=vbx-vax,rvy=vby-vay,vn=rvx*nx+rvy*ny;if(vn>=0)return;
@@ -17,7 +18,7 @@ collide=function(a,b){
 const visualArena=drawArenaBase;
 drawArenaBase=function(){visualArena();const cx=W/2,cy=H/2,r=outerR*.845;ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle='#ffe29a66';ctx.lineWidth=3;ctx.shadowBlur=10;ctx.shadowColor='#ffcc6677';ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);for(let i=0;i<42;i++){const a=i*Math.PI*2/42,r1=r-4,r2=r+4;ctx.strokeStyle=i%2?'#fff1bd66':'#ffbd5a55';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1);ctx.lineTo(cx+Math.cos(a)*r2,cy+Math.sin(a)*r2);ctx.stroke()}ctx.restore()};
 
-loop=function(ts){const frame=Math.min((ts-last)/1000||0,.05);last=ts;if(running&&!paused){accumulator+=frame;let n=0;while(accumulator>=PHYS_DT&&n<7&&running){time+=PHYS_DT;tops[0].update(PHYS_DT,tops[1]);tops[1].update(PHYS_DT,tops[0]);collide(tops[0],tops[1]);effects(PHYS_DT);result();accumulator-=PHYS_DT;n++}if(n===7)accumulator=0;bars()}else{effects(frame);accumulator=0}drawScene();requestAnimationFrame(loop)};
+loop=function(ts){const frame=Math.min((ts-last)/1000||0,.05);last=ts;if(running&&!paused){accumulator+=frame;let n=0;while(accumulator>=PHYS_DT&&n<7&&running){time+=PHYS_DT;tops[0].update(PHYS_DT,tops[1]);tops[1].update(PHYS_DT,tops[0]);collide(tops[0],tops[1]);effects(PHYS_DT);result();accumulator-=PHYS_DT;n++}if(n===7)accumulator=0;bars()}else{effects(frame);accumulator=0}drawScene();requestAnimationFrame(ts=>loop(ts))};
 
 $('#start').onclick=()=>{tops=[new Top(0,cfg.p1),new Top(1,cfg.p2)];time=0;accumulator=0;running=true;paused=false;particles=[];waves=[];shake=0;flash=0;$('#start').disabled=true;$('#pause').disabled=false;$('#pause').textContent='暫停';$('#n1').textContent=cfg.p1.name;$('#n2').textContent=cfg.p2.name;over.classList.remove('hide');over.innerHTML='<div><div class="big">3・2・1</div><div class="small">LET IT RIP!</div></div>';setTimeout(()=>over.classList.add('hide'),650);addLog(`${cfg.p1.name}（${launchPointLabel(tops[0].launchPoint)}）對決 ${cfg.p2.name}（${launchPointLabel(tops[1].launchPoint)}）！角動量與接觸摩擦開始計算。`)};
 $('#pause').onclick=()=>{if(!running)return;paused=!paused;accumulator=0;$('#pause').textContent=paused?'繼續':'暫停'};

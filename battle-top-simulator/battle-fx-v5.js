@@ -35,6 +35,7 @@
   function consume() {
     while (queue.length) {
       const e = queue.shift(), a = e.a, b = e.b;
+      if (window.ArenaStageFx && window.ArenaStageFx.event(e, call, throttle)) { if (e.type === 'burst' || e.type === 'out') done.add(a); continue; }   // the 3D stage shows it
       if (e.type === 'hit') {
         const tx = -e.uy, ty = e.ux, rel = e.rel || [0, 0], along = rel[0] * tx + rel[1] * ty, side = along >= 0 ? 1 : -1;
         const n = e.tier === 3 ? 26 : e.tier === 2 ? 16 : 8, speed = 90 + e.impact * .9;
@@ -77,8 +78,8 @@
     for (const t of tops) {
       let s = seen.get(t);
       if (!s) { s = { burst: !!t.burst, out: !!t.out, stop: (t.energy || 0) <= 0 }; seen.set(t, s); continue; }
-      if (t.burst && !s.burst && !done.has(t)) { done.add(t); burstApart(t); }
-      if (t.out && !s.out && !done.has(t)) { done.add(t); ringOut(t); }
+      if (t.burst && !s.burst && !done.has(t)) { done.add(t); window.ArenaStageFx?.event({ type: 'burst', a: t }, call, throttle) || burstApart(t); }
+      if (t.out && !s.out && !done.has(t)) { done.add(t); window.ArenaStageFx?.event({ type: 'out', a: t }, call, throttle) || ringOut(t); }
       const stop = (t.energy || 0) <= 0;
       if (stop && !s.stop && !t.burst && !t.out) { fan(t.x, t.y + t.r * .3, 1, 0, TAU, 14, 20, 70, ['rgba(220,210,190,.9)', 'rgba(160,150,140,.9)'], .7, 2.2); call('停轉', t.x, t.y - t.r * 2, '#d9e3f0', .8); }
       s.burst = !!t.burst; s.out = !!t.out; s.stop = stop;
@@ -108,10 +109,10 @@
   }
 
   /* drawing */
-  let lastT = performance.now(), lastBattleTime = 0;
+  let lastT = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), lastBattleTime = 0;
   function clearAll() { sparks.length = rings.length = lines.length = chips.length = texts.length = streams.length = pieces.length = dashes.length = 0; }
   function draw() {
-    const nowT = performance.now(), dt = clamp((nowT - lastT) / 1000, 0, .05); lastT = nowT;
+    const nowT = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), dt = clamp((nowT - lastT) / 1000, 0, .05); lastT = nowT;
     // a new battle (the clock went back to zero) starts clean
     if (typeof time === 'number' && time + .02 < lastBattleTime) clearAll();
     lastBattleTime = typeof time === 'number' ? time : 0;
@@ -192,7 +193,7 @@
       // call-outs
       for (let i = texts.length - 1; i >= 0; i--) {
         const t = texts[i]; t.life -= dt; if (t.life <= 0) { texts.splice(i, 1); continue; }
-        const p = clamp(t.life / t.max, 0, 1), pop = p > .8 ? 1 + (p - .8) * 2.5 : 1, fs = Math.max(11, W * .026) * t.size * pop;
+        const p = clamp(t.life / t.max, 0, 1), pop = p > .8 ? 1 + (p - .8) * 2.5 : 1, fs = Math.max(11, W * .036) * t.size * pop / (window.ArenaCamera?.z || 1);   // same size on screen at any zoom
         ctx.save(); ctx.globalAlpha = Math.min(1, p * 2); ctx.translate(t.x, t.y - (1 - p) * 16);
         ctx.font = `italic 900 ${fs}px system-ui,"Noto Sans TC",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.lineWidth = fs * .18; ctx.strokeStyle = 'rgba(10,8,20,.85)'; ctx.strokeText(t.text, 0, 0);

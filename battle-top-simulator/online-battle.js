@@ -14,7 +14,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261218a';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261224a';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const INPUT_DELAY = 24;                   // steps between a drag being sent and it taking effect on every phone (0.2 s)
   const PICK_MS = 30000;                    // matched rooms: time to pick before the battle starts by itself
@@ -70,7 +70,7 @@
     return (h >>> 0).toString(36);
   }
   const PHYS_KEYS = ['index', 'teamIndex', 'x', 'y', 'vx', 'vy', 'omega', 'spin', 'angle', 'energy', 'burstMeter', 'tilt', 'tiltVel',
-    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass'];
+    'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits'];
 
   function physicsStep() {
     const was = running;
@@ -141,9 +141,9 @@
   const prevLoop = loop;
   loop = function (ts) {
     if (!B.active) return prevLoop(ts);
-    const frame = Math.min((ts - last) / 1000 || 0, .05); last = ts;
+    const frame = Math.min(Math.max((ts - last) / 1000 || 0, 0), .05); last = ts;
     if (running && !paused) {
-      accumulator += frame;
+      accumulator += frame * (window.ArenaTime?.scale ?? 1);       // big moments run in slow motion on every phone
       let want = Math.min(Math.floor(accumulator / PHYS_DT), 7);
       accumulator -= want * PHYS_DT;
       if (want === 7) accumulator = 0;
@@ -160,7 +160,7 @@
       for (let n = 0; n < want && running; n++) physicsStep();
       bars();
     } else { effects(frame); accumulator = 0; }
-    requestAnimationFrame(loop);
+    requestAnimationFrame(ts => loop(ts));
     try { drawScene(); } catch (error) { if (!loop.drawError) { loop.drawError = true; console.error(error); } }
   };
 
@@ -863,7 +863,8 @@
     const teamOfTop = t => t?.teamIndex ?? (t?.index ? 1 : 0);
     function logicalPoint(cx, cy) {
       const r = cv.getBoundingClientRect();
-      return [(cx - r.left) * W / (r.width || 1), (cy - r.top) * H / (r.height || 1)];
+      const x = (cx - r.left) * W / (r.width || 1), y = (cy - r.top) * H / (r.height || 1);
+      return window.ArenaCamera ? window.ArenaCamera.toWorld(x, y) : [x, y];
     }
     function grabTeam(e) {
       if (inRoom()) {
@@ -964,7 +965,7 @@
       }
       for (const p of pointers.values()) {
         const [ox, oy] = logicalPoint(p.x0, p.y0), [px, py] = logicalPoint(p.x, p.y);
-        const k = W / (cv.getBoundingClientRect().width || W), R = RADIUS * k, col = p.team ? '255,96,132' : '80,210,255';
+        const k = W / (cv.getBoundingClientRect().width || W) / (window.ArenaCamera?.z || 1), R = RADIUS * k, col = p.team ? '255,96,132' : '80,210,255';
         let dx = px - ox, dy = py - oy; const m = Math.hypot(dx, dy); if (m > R) { dx = dx / m * R; dy = dy / m * R; }
         ctx.strokeStyle = `rgba(${col},.45)`; ctx.lineWidth = 2 * k; ctx.setLineDash([5 * k, 5 * k]);
         ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
@@ -1167,13 +1168,14 @@
       document.body.appendChild(el);
       el.querySelector('.match-cancel').addEventListener('click', () => { if (mode === 'seeking') matchCancel(); });
     }
-    function spin() {
+    let heavy = 0, nextAt = 0;                                       // on a slow device the portrait turns in steps instead of holding the page up
+    function spin(ts) {
       if (!el || el.hidden) { raf = 0; return; }
-      angle += .32;
+      raf = requestAnimationFrame(spin); if (ts < nextAt) return; const t0 = performance.now(); angle += .32;
       const g = el.querySelector('.match-me').getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 200, 200);
       try { window.ArenaModels?.render(g, { c: cfg.p1, x: 100, y: 100, r: 66, angle, energy: 100, omega: 40, omega0: 50, tilt: .06, precession: angle * .05, index: 0, ixHitFlash: 0 }, { preview: true }); } catch (_) { }
-      raf = requestAnimationFrame(spin);
+      heavy += (Math.min(80, performance.now() - t0) - heavy) * .2; nextAt = heavy > 9 ? ts + heavy * 8 : 0;
     }
     function show(m) {
       if (!el) build();
