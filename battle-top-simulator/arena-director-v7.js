@@ -42,10 +42,11 @@
       const need = max(x1 - x0, y1 - y0) / 2, top = now < focus.until ? focus.z : NEAR; tz = clamp(half * .97 / max(need, 1), 1, !running ? min(top, 1.8) : top); tx = (x0 + x1) / 2; ty = (y0 + y1) / 2;
       if (time < .4) tz = 1 + (tz - 1) * clamp((time - .02) / .15, 0, 1);                    // open wide and come down together with the tops
     }
+    const hung = mode === 'follow' && running ? live.find(t => t.dgRim > 0) : null; if (hung) { const d = hypot(hung.x - W / 2, hung.y - H / 2) || 1; tx = hung.x + (hung.x - W / 2) / d * 6; ty = hung.y + (hung.y - H / 2) / d * 6; tz = 2.05; }      // one hangs on the wall: look a little beyond it
     if (mode === 'follow' && now < exit.until) { tx = exit.x; ty = exit.y; tz = EXIT; }                          // watch the loser fly over the wall
     // a cut-in covers a quarter of the picture: slide the fight into the part that stays free
     const cut = mode === 'follow' ? window.ArenaOverlay?.cuts?.[0] : null, on = cut && now - cut.at < cut.dur * .8; if (on) tz = max(1, tz * .88); C.dip += ((on ? (cut.team ? -1 : 1) * .125 * H / max(1, C.z) : 0) - C.dip) * (1 - exp(-dt * (on ? 10 : 5)));
-    const leaving = mode === 'follow' && now < exit.until; C.over += ((leaving ? 64 : 0) - C.over) * (1 - exp(-dt * (leaving ? 9 : 5))); const wide = half / tz - (leaving ? 64 : 0); tx = clamp(tx, wide, W - wide); ty = clamp(ty, wide, H - wide);
+    const leaving = !!hung || mode === 'follow' && now < exit.until; C.over += ((leaving ? 64 : 0) - C.over) * (1 - exp(-dt * (leaving ? 9 : 5))); const wide = half / tz - (leaving ? 64 : 0); tx = clamp(tx, wide, W - wide); ty = clamp(ty, wide, H - wide);
     const quick = now < exit.until ? 10 : time < .9 ? 16 : now < focus.until ? 7.5 : 4.2; spring('z', tz, tz < C.z ? 7 : quick * .72, dt); C.z = clamp(C.z, 1, 2.6); spring('x', tx, quick, dt); spring('y', ty, quick, dt);
     const h = half / C.z - C.over; C.x = clamp(C.x, h, W - h); C.y = clamp(C.y, h, H - h); if (C.z < 1.002 && C.over < .5) { C.z = 1; C.x = W / 2; C.y = H / 2; }
   }
@@ -99,6 +100,7 @@
     try { if (z > 1.001 || moved || C.over > .3 || abs(C.dip) > .3) { ctx.translate(W / 2, H / 2); if (moved) ctx.rotate(jr); ctx.scale(z, z); ctx.translate(jx - C.x, jy - C.y - C.dip); } prev(); window.ArenaImpact?.overPass(); } finally { flash = white; shake = rough; level(); }
     if (white > 0) { ctx.fillStyle = `rgba(255,255,255,${white * .22})`; ctx.fillRect(0, 0, W, H); }
     window.ArenaOverlay?.draw?.(now);                                          // screen-space layer (cut-ins), above the camera
+    window.ArenaDanger?.screen?.(now);                                         // and the signs that a top is about to lose
     const cut = !!window.ArenaOverlay?.cuts?.length; if (cut !== cutIn) { cutIn = cut; host?.classList.toggle('cut-in', cut); }      // read-outs step aside for a cut-in
   };
   document.documentElement.dataset.arenaDirector = 'v7';

@@ -324,6 +324,7 @@ void main(){
   float fres = pow(1. - nv, 2.2);
   c = mix(c, uTint.rgb, uTint.a); c += uRim.rgb * uRim.a * (fres * 1.7 + .10);
   if (uFx2.x > .01) { float fr = smoothstep(.35, .8, fbm(vO.xy * 7.) + uFx2.x * .5 - .15); vec3 ice = vec3(.55, .82, 1.) * (.45 + .8 * wrap) + env(R, .2) * .35; c = mix(c, ice, fr * uFx2.x * .8); }
+  if (uCut.w > 1.001) { float l = length(vO.xy), e = dot(vO.xy / max(l, .001), uCut.xy) - uCut.z; c += vec3(3.4, 1.25, .30) * smoothstep(.085 / max(l, .30), .0, e) * smoothstep(.10, .34, l) * (uCut.w - 1.); }      // light leaking out where a loose top comes apart
   c += uFx.w;                                      // hit flash
   c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14); c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
   float al = uFx2.y;
@@ -438,23 +439,26 @@ void main(){
     }
   }
   const pose = { rot: 0, out: 0, x: 0, y: 0, z: 0, s: 1, sz: 1, pitch: 0, hide: false, own: null };
-  function parts(gl, j, o, f, U) {
+  /* apart: {n, at, gap: [n], rise: [n], glow} — a top that works loose: sectors a little away from each other, light between them. What turns on its own (the hub) stays whole */
+  function parts(gl, j, o, f, U) { const A = j.apart; if (!A) return piece(gl, j, o, f, U, -1); for (let i = 0; i < A.n; i++) piece(gl, j, o, f, U, i); }
+  function piece(gl, j, o, f, U, si) {
+    const A = si < 0 ? null : j.apart, mid = A ? A.at + si * TAU / A.n : 0, gx = A ? cos(mid) * A.gap[si] : 0, gy = A ? sin(mid) * A.gap[si] : 0, gz = A ? A.rise[si] : 0;
     const ang = j.angle(f), ct = cos(j.lean || 0), st = sin(j.lean || 0), cp = cos(j.prec || 0), sp = sin(j.prec || 0), mir = j.mirror ? -1 : 1, K1 = 1 - ct;
     // lean: turn the body axis toward the precession direction, about the tip
-    const cut = j.cut, l00 = ct + K1 * sp * sp, l01 = -K1 * sp * cp, l02 = st * cp, l10 = l01, l11 = ct + K1 * cp * cp, l12 = st * sp, l20 = -st * cp, l21 = -st * sp, l22 = ct;
+    const cut = A ? [mid, TAU / 2 / A.n] : j.cut, l00 = ct + K1 * sp * sp, l01 = -K1 * sp * cp, l02 = st * cp, l10 = l01, l11 = ct + K1 * cp * cp, l12 = st * sp, l20 = -st * cp, l21 = -st * sp, l22 = ct;
     const pv = j.pivot || 0, qx = -l02 * pv, qy = -l12 * pv, qz = pv - l22 * pv;   // turn about a point up the axis instead of the tip
     for (const p of o.parts) {
       pose.rot = p.at || 0; pose.out = pose.x = pose.y = pose.z = pose.pitch = 0; pose.s = pose.sz = 1; pose.hide = false; pose.own = null;
-      if (j.pose) j.pose(p, pose, f); if (pose.hide || pose.s <= .001) continue;
+      if (j.pose) j.pose(p, pose, f); if (pose.hide || pose.s <= .001) continue; const own = A && pose.own !== null; if (own && si) continue;
       const a = pose.own !== null ? pose.own : ang, ca = cos(a), sa = sin(a), cr = cos(pose.rot), sr = sin(pose.rot), s = pose.s, cq = cos(pose.pitch), sq = sin(pose.pitch);
       // part-local: move · rot(z) · pitch about its own y through the pivot · scale
       const px = p.px || 0, pz = p.pz || 0;
       let a00 = cr * cq * s, a01 = -sr * s, a02 = cr * sq * s * pose.sz, a10 = sr * cq * s, a11 = cr * s, a12 = sr * sq * s * pose.sz, a20 = -sq * s, a22 = cq * s * pose.sz;
       const tx = pose.x + (px + pose.out) * cr - (a00 * px + a02 * pz), ty = pose.y + (px + pose.out) * sr - (a10 * px + a12 * pz), tz = pose.z + pz - (a20 * px + a22 * pz);
-      const m = (ax, ay, az) => { const yy = ay * mir, bx = ca * ax - sa * yy, by = sa * ax + ca * yy; return [l00 * bx + l01 * by + l02 * az, l10 * bx + l11 * by + l12 * az, l20 * bx + l21 * by + l22 * az]; };
-      const c0 = m(a00, a10, a20), c1 = m(a01, a11, 0), c2 = m(a02, a12, a22), c3 = m(tx, ty, tz), lift = j.lift || 0;
+      const shift = A && !own, m = (ax, ay, az) => { const yy = ay * mir, bx = ca * ax - sa * yy, by = sa * ax + ca * yy; return [l00 * bx + l01 * by + l02 * az, l10 * bx + l11 * by + l12 * az, l20 * bx + l21 * by + l22 * az]; };
+      const c0 = m(a00, a10, a20), c1 = m(a01, a11, 0), c2 = m(a02, a12, a22), c3 = shift ? m(tx + gx, ty + gy, tz + gz) : m(tx, ty, tz), lift = j.lift || 0;
       M4[0] = c0[0]; M4[1] = c0[1]; M4[2] = c0[2]; M4[4] = c1[0]; M4[5] = c1[1]; M4[6] = c1[2]; M4[8] = c2[0]; M4[9] = c2[1]; M4[10] = c2[2]; M4[12] = c3[0] + qx; M4[13] = c3[1] + qy; M4[14] = c3[2] + lift + qz; M4[15] = 1;
-      if (cut) { const c = cos(cut[0] - pose.rot), s2 = sin(cut[0] - pose.rot); gl.uniform4f(U.uCut, c, s2, cos(cut[1]), 1); } else gl.uniform4f(U.uCut, 0, 0, 0, 0);
+      if (cut && !own) { const c = cos(cut[0] - pose.rot), s2 = sin(cut[0] - pose.rot); gl.uniform4f(U.uCut, c, s2, cos(cut[1]), A ? 1.002 + A.glow : 1); } else gl.uniform4f(U.uCut, 0, 0, 0, 0);
       gl.uniformMatrix4fv(U.uM, false, M4); if (U.uR) { const q = 1 / s; for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) M3[i * 3 + k] = M4[i * 4 + k] * q; gl.uniformMatrix3fv(U.uR, false, M3); }
       gl.drawElements(gl.TRIANGLES, p.count, o.type, p.start * o.bytes);
     }

@@ -267,6 +267,7 @@
   for(let i=0;i<tops.length;i++)for(let j=i+1;j<tops.length;j++)collide(tops[i],tops[j]);
   window.ArenaMoves?.step(PHYS_DT);                                            // the moves of every top
   if(settle)frameTops.forEach((t,i)=>settle(t,spin0[i]));
+  window.ArenaDanger?.step(PHYS_DT,frameTops,spin0);                                           // whoever is about to lose gets a last stretch of danger first
   frameTops.forEach(t=>{if(Math.abs(t.omega||0)<PHYS.stopOmega){t.energy=0;t.stoppedAt=t.stoppedAt||time}else t.stoppedAt=0});   // no spin left means down, whatever a skill still adds
   [...tops].forEach(tryAutoSplit);
   effects(PHYS_DT);result();

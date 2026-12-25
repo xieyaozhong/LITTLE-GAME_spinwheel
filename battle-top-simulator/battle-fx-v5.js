@@ -93,7 +93,7 @@
   function snapshotOf(t) { try { return window.ArenaModels?.spriteOf ? window.ArenaModels.spriteOf(t, 2) : null; } catch (_) { return null; } }
   function burstApart(t) {
     const sp = snapshotOf(t); if (!sp) return;
-    const n = 3, base = rand() * TAU, v = [t.vx || 0, t.vy || 0];
+    const n = 3, base = (window.ArenaDanger?.seam?.(t) ?? rand() * TAU) - Math.PI / n, v = [t.vx || 0, t.vy || 0];
     for (let i = 0; i < n; i++) {
       const a = base + i * TAU / n + TAU / n / 2, speed = 120 + rand() * 90;
       pieces.push({ sp, x: t.x, y: t.y, vx: v[0] * .3 + Math.cos(a) * speed, vy: v[1] * .3 + Math.sin(a) * speed, rot: t.angle || 0, vr: (rand() - .5) * 26, a0: base + i * TAU / n, a1: base + (i + 1) * TAU / n, r: t.r, life: 1.4, max: 1.4, part: 'blade', mirror: t.c.spin === 'L' });

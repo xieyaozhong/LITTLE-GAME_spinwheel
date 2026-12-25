@@ -30,10 +30,11 @@
     timeLimit: 150,      // s: after this the spin that is left decides
     // how well each design's flywheel is balanced (its share of the lost spin), found by letting all tops play each other thousands of times
     trim: {
-      wooden: .786, whale: .823, enchantressSiren: .850, mirageChameleon: .862, sevenfoldSword: .883, chronoClock: .899,
-      taijiMysticWheel: .900, skyPouncer: .924, golem: .927, mail: .940, dragoon: .960, omniObserver: .967,
-      bloodrageBerserker: .994, rod: .995, meteor: 1.002, shark: 1.061, tyranno: 1.068, wolf: 1.069,
-      dran: 1.101, phoenix: 1.136, pegasus: 1.153, twinNova: 1.200, breaker: 1.218, twinNovaChild: 1.060,
+      whale: .785, wooden: .800, sevenfoldSword: .858, enchantressSiren: .876, mirageChameleon: .893,
+      skyPouncer: .902, taijiMysticWheel: .919, bloodrageBerserker: .937, golem: .942, chronoClock: .942,
+      mail: .956, omniObserver: .976, tyranno: .979, rod: .993, shark: 1.000, meteor: 1.000,
+      dragoon: .996, dran: 1.027, wolf: 1.066, pegasus: 1.115, phoenix: 1.150, twinNova: 1.200,
+      breaker: 1.230, twinNovaChild: 1.400,
       worldpressColossus: .660                                             // stands alone against two
     },
     plate: { worldpressColossus: .70 },                                    // share of the burst damage from hits that counts (two rivals wear at it, one after the other)

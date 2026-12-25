@@ -121,7 +121,7 @@
       const names = [...new Set(list.map(t => t.c?.name).filter(Boolean))];
       return {
         names, c: last?.c || list[0]?.c, stop: last && !last.out && !last.burst ? last.stoppedAt || 0 : 0, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
-        peakBurst: Math.round(max('peakBurst')), clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
+        peakBurst: list.some(t => t.burst) ? 100 : Math.round(max('peakBurst')), clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
         stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: list.reduce((s, t) => s + (seen.get(t)?.uses || 0), 0) + sum('moves'), breaks: sum('breaks')
       };
     });

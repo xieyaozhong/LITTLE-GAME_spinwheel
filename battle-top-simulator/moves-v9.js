@@ -65,7 +65,7 @@
     window.ArenaContact?.leanKick(f, ux, uy, dv * .8);
     if (o.drain) take(f, o.drain * weak);
     if (dv > 60) f.burstMeter += (window.arenaBurstGain || ((_, g) => g))(f, dv * .030 * (112 - (f.c.b || 70)) / 42);
-    f.ixHitFlash = Math.min(1, (f.ixHitFlash || 0) + clamp(dv / 130, .12, 1)); f.ixQuiet = t.ixQuiet = 0; if (t.ixStats) t.ixStats.dealt += dv; if (f.burstMeter >= 100 && !f.burst) burst(f);
+    f.ixHitFlash = Math.min(1, (f.ixHitFlash || 0) + clamp(dv / 130, .12, 1)); f.ixQuiet = t.ixQuiet = 0; if (t.ixStats) t.ixStats.dealt += dv; if (f.burstMeter >= 100 && !f.burst && window.ArenaDanger?.breaks(f) !== false) burst(f);
     if (!o.mute) fx({ type: 'mvHit', a: t, b: f, id: o.id || t.mvId, k: o.k || '', n: o.n || 0, x, y, ux, uy, dv });
     if (dv >= TUNE.breakBy * (M[f.mvId]?.tough || 1) && gathering(f) && f.mvT > .06) snap(f, t, ux, uy);
     return true;
@@ -623,6 +623,6 @@
   const burstGain = window.arenaBurstGain; if (burstGain) window.arenaBurstGain = (t, g) => burstGain(t, g) * (t.mvPh === 2 && M[t.mvId]?.hit ? TUNE.burst[0] : rival(t)?.mvPh === 2 ? TUNE.burst[1] : 1);
 
   window.ArenaMoves = { M, TUNE, SETS, setOf, step, begin, finish, rival, TRAITS, KIN, ZONES, traitOf,
-    kit: { TAU, L, lerp, smooth, turn, fx, dist, to, ahead, open, free, partner, side, boost, go, brake, carry, spinUp, take, setMass, shove, shock, shot, zone, wall, part, dashes, dashDone, touching, teamOf, alive, burst } };
+    kit: { TAU, L, lerp, smooth, turn, fx, dist, to, ahead, open, free, partner, side, boost, go, brake, carry, spinUp, take, setMass, shove, shock, shot, zone, wall, part, dashes, dashDone, touching, teamOf, alive, burst, hold } };
   document.documentElement.dataset.arenaMoves = 'v9';
 })();

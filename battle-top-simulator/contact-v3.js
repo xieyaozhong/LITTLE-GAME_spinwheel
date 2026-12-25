@@ -138,7 +138,7 @@
     const ringing = a.ctTouch === b ? a.ctHits + 1 : 1;
     a.ctTouch = b; b.ctTouch = a; a.ctHits = b.ctHits = ringing; a.ctGap = b.ctGap = 0;
     if (ringing > 1 && impact > 26) fx({ type: 'tick', a, b, x: a.x + nx * ra, y: a.y + ny * ra, ux: Nx, uy: Ny, power: impact, matA: PA.sh.matName, matB: PB.sh.matName });
-    for (const t of [a, b]) if (t.burstMeter >= 100 && !t.burst) { t.burst = true; shake = 14; flash = Math.max(flash, .7); addLog(`${t.c.name} 的棘輪承受累積衝擊後爆裂！`); }
+    for (const t of [a, b]) if (t.burstMeter >= 100 && !t.burst && window.ArenaDanger?.breaks(t) !== false) { t.burst = true; shake = 14; flash = Math.max(flash, .7); addLog(`${t.c.name} 的棘輪承受累積衝擊後爆裂！`); }
   }
   window.ArenaContact = { TUNE, solve, reach, last, leanKick, clearanceOf };
 
@@ -270,6 +270,7 @@
         const opening = Math.abs(Math.sin(phi)) < .22, escape = PHYS.outerBarrierSpeed * (opening ? .72 : 1), barrier0 = .5 * this.mass * escape * escape;
         const barrier = (window.arenaRingGuard ? window.arenaRingGuard(this, barrier0, kinetic, opening) : barrier0) * (1 - TUNE.hop.over * clamp(this.wtH / 14, 0, 1) * (1 - (window.ArenaBalance ? window.ArenaBalance.youth(this) : 0) * .9));
         if (kinetic > barrier && outward > 40) {
+          if (window.ArenaDanger?.hang(this, nx, ny, kinetic / barrier)) return;         // it catches on the edge first (danger-v12)
           this.out = true; shake = Math.max(shake, 13); flash = Math.max(flash, .6);
           addLog(`${this.c.name} 的動能與離地量足以${opening ? '穿過外層缺口' : '越過外牆'}，正式出局！`);
           return;

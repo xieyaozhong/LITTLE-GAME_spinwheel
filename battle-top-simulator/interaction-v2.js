@@ -36,7 +36,7 @@
   const isSpecial = c => !!c && (c.tier === 'SPECIAL' || c.tier === 'SPLIT' || c.tier === 'COUNTER' || SPECIAL_FLAGS.some(f => !!c[f]));
   const teamOf = t => t?.teamIndex ?? (t?.index ? 1 : 0);
   const alive = t => !!t && !t.out && !t.burst && (t.energy || 0) > 0;
-  const busy = t => !!(t.timeFrozenBy || t.charmedBy || t.skyJumpGhost || t.phaseInvisible || t.mvCtl || (t.mvStun || 0) > 0
+  const busy = t => !!(t.timeFrozenBy || t.charmedBy || t.skyJumpGhost || t.phaseInvisible || t.mvCtl || t.dgRim > 0 || (t.mvStun || 0) > 0
     || (t.skyJumpState && t.skyJumpState !== 'idle') || (t.swordState && t.swordState !== 'idle')
     || (t.rageSkillState && t.rageSkillState !== 'idle') || (t.chronoState && t.chronoState !== 'idle')
     || (t.colossusSkillState && t.colossusSkillState !== 'idle') || (t.skillClashStagger || 0) > 0);

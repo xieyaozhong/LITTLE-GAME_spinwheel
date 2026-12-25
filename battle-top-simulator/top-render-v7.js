@@ -18,6 +18,7 @@
 
   /* ---------- what a top looks like right now ---------- */
   const views = new WeakMap(), titan = () => window.ArenaTitan;             // the giant of titan-v11.js brings its own pose, height and shadow
+  const danger = t => window.ArenaDanger?.view?.(t) || null;                // danger-fx-v12.js: how a top that is about to lose reels, works loose or hangs on the wall
   function viewOf(t) {
     let v = views.get(t); if (v) return v;
     v = { t, state: Object.create(t), last: +t.angle || 0, at: -1, span: 0, ice: 0, holo: 0, heat: 0, rim: 0, rimCss: '#ffffff', glow: 1, eye: 0, lean: 0, clear: window.ArenaContact ? window.ArenaContact.clearanceOf(t.c || {}) : .33, yy: 0, hand: 0 };
@@ -46,12 +47,12 @@
     v.yy += dt * (t.c?.taijiV2 ? (t.taijiMode === 'yang' ? 3.4 : -1.2) : 1); if (t.chronoState !== 'stop') v.hand += dt;
     v.state.eyeAngle = foe ? v.eye : undefined; v.state.taijiAngle = v.yy; v.state.handTime = v.hand;
     titan()?.look?.(t, v, dt);
-    const over = (t.energy || 0) <= 0 ? .06 : 0; v.lean += (leanOf(+t.tilt || 0, v.clear) + over - v.lean) * (1 - exp(-dt * 30));
+    const over = (t.energy || 0) <= 0 ? .06 : 0, D = v.danger = danger(t), lean = D && D.tip > 0 ? D.tip : (leanOf(+t.tilt || 0, v.clear) + over) * (D ? D.lean : 1); v.lean += (lean - v.lean) * (1 - exp(-dt * 30));
   }
   function fxOf(t, v) {
-    return {
-      flash: ((window.ArenaImpact ? window.ArenaImpact.heat(t) * .60 : u(t.ixHitFlash) * .34) + u(t.skillClashPulse) * .10) * (t.c?.juggernautEngine ? .30 : 1), crack: u(((t.burstMeter || 0) - 38) / 62), heat: v.heat, ice: v.ice, glow: v.glow,
-      rim: v.rimCss, rimA: v.rim, holo: v.holo, alpha: 1, seed: (t.index || 0) + 1, tint: null
+    const D = v.danger; return {
+      flash: ((window.ArenaImpact ? window.ArenaImpact.heat(t) * .60 : u(t.ixHitFlash) * .34) + u(t.skillClashPulse) * .10) * (t.c?.juggernautEngine ? .30 : 1), crack: u(((t.burstMeter || 0) - 38) / 62), heat: D ? max(v.heat, D.heat) : v.heat, ice: v.ice, glow: v.glow * (D ? D.flick : 1),
+      rim: v.rimCss, rimA: v.rim, holo: v.holo, alpha: 1, seed: (t.index || 0) + 1, tint: D && D.dim > .01 ? '#070b16' : null, tintA: D ? D.dim : 0
     };
   }
 
@@ -87,8 +88,9 @@
     batch.clear(); tall.clear(); batchFrame = frame; const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), jobs = [];
     for (const t of tops) {
       if (!t || !t.c || t.out || t.burst) continue; const v = viewOf(t); advance(t, v, now); if (v.holo > .98) continue;
-      const m = F.modelFor(t, false); if (!m) continue; shadeOf(t); const up = (1 + .16 * u(t.skyJumpHeight || 0)) * scaleAt(t, heightOf(t)), o = { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, fine: false, span: v.span, maxK: Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state }, two = m.design.upper;
+      const m = F.modelFor(t, false); if (!m) continue; shadeOf(t); const up = (1 + .16 * u(t.skyJumpHeight || 0)) * scaleAt(t, heightOf(t)), o = { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, fine: false, span: v.span, maxK: v.danger?.apart ? min(3, Q.maxK) : Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state }, two = m.design.upper;
       const j = F.jobOf(t, two ? { ...o, only: 'lower', half: SH, size: clamp(Math.ceil(o.size * SH / m.half / 8) * 8, 48, 768) } : o); if (two && j) { const h2 = m.half * 1.2, k = F.jobOf(t, { ...o, only: 'upper', K: 1, half: h2, size: clamp(Math.ceil(o.size * 1.2 / 8) * 8, 48, 768) }); if (k) { jobs.push(k); tall.set(t, k); } }
+      if (j && v.danger) { const D = v.danger; if (D.apart) j.apart = D.apart; j.prec += D.prec; if (!(D.tip > 0) && !two) j.lift = .92 * max(0, sin(v.lean) - .407); }      // leaning further than its edge allows, it rolls on that edge and the tip leaves the floor
       if (j) { const sink = sunk(t); if (sink > 0) { j.lift = -sink * 1.24; j.floor = .02; } jobs.push(j); batch.set(t, j); }
     }
     const own = jobs.length; if (extra) jobs.push(...extra); let all = jobs.length > 0 && A3.draw(jobs); failed = own > 0 && !all;
@@ -127,6 +129,7 @@
     try {
       if (!(live && titan()?.shade?.(g, t, H))) castShadow(g, t, tx, ty, r, H, lean, seen * (1 - under));
       if (t.team && live && H < 40 && !under) { g.strokeStyle = hex(t.team, .34 * (1 - H / 40)); g.lineWidth = r * .05; g.beginPath(); g.ellipse(tx, ty + r * .17, r * 1.13, r * 1.07, 0, .35, Math.PI - .35); g.stroke(); }
+      if (live && viewOf(t).danger?.apart) { const R = r * scaleAt(t, H), l = viewOf(t).lean, p = j?.prec || 0, up = j?.lift || 0; window.ArenaDanger.core(g, t, tx + cos(p) * sin(l) * .45 * R, ty - riseAt(t, H) + (sin(p) * sin(l) * .42 + (.42 - cos(l) * .45 - up) * sin(INC)) * R, R); }      // the light inside shows through the gaps
       if (j && !(H > 16 && live && tall.has(t))) { g.globalAlpha *= seen; place(g, j, tx, ty - (live ? riseAt(t, H) : 0), r * (live ? scaleAt(t, H) : 1)); }
     } finally { g.restore(); }
   }

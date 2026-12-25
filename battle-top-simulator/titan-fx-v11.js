@@ -40,6 +40,7 @@
       const a = [lerp(lerp(.02, -.92, up1), .27, dn), lerp(0, .08, up1) * (1 - dn), -.04 * up1 * (1 - dn)], b = q < .24 && t.gtN ? slam.slice() : lerp3(slam, [.03, 0, 0], smooth((q - .24) / .3)); if (next > 0) { R = a; L = b; } else { L = a; R = b; } quick = q > .86 || q < .2 ? 55 : 16;
       dx = t.gtN ? .07 * (1 - smooth(q / .5)) - .05 * up1 * (1 - dn) : 0; up = t.gtN ? -.035 * (1 - smooth(q / .3)) : 0; nod = .05 + .06 * up1;
     }
+    const D = running ? window.ArenaDanger?.view?.(t) : null; if (D) { const w = D.tire; if (w > .03) { nod += .34 * w; up -= .11 * w; dx += .045 * w * sin(T * 2.6); for (const A of [L, R]) { A[0] = lerp(A[0], .22, .5 * w); A[1] -= .06 * w; } quick = lerp(quick, 6, .55 * w); } if (D.loose > .5) dx += shiver(.012 * D.loose); }          // worn out it sags and its arms grow heavy; breaking up, it shakes
     for (const [k, V] of [['L', L], ['R', R]]) for (let i = 0; i < 3; i++) g[k][i] += (V[i] - g[k][i]) * (1 - exp(-quick * dt));
     const e = 1 - exp(-9 * dt); g.nod += (nod - g.nod) * e; g.dx += (dx - g.dx) * (1 - exp(-20 * dt)); g.up += (up - g.up) * (1 - exp(-20 * dt));
   }
@@ -75,7 +76,7 @@
   }
   // the light of its eyes, over everything it wears
   function eyes(t) {
-    const g = lookOf(t), h = H(t), k = Q()?.scaleAt ? Q().scaleAt(t, h) : 1, r = t.r * k, y0 = t.y - (Q()?.riseAt ? Q().riseAt(t, h) : h * .6), c = cos(g.head), s = sin(g.head), al = (GT.seen(t, h) ?? 1) * (.5 + .3 * g.puls + .25 * g.fury), C = g.fury > .5 ? RED : '#c4a6ff', z = solid() ? 1.27 : 0; ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const g = lookOf(t), h = H(t), k = Q()?.scaleAt ? Q().scaleAt(t, h) : 1, r = t.r * k, y0 = t.y - (Q()?.riseAt ? Q().riseAt(t, h) : h * .6), c = cos(g.head), s = sin(g.head), al = (GT.seen(t, h) ?? 1) * (.5 + .3 * g.puls + .25 * g.fury) * (window.ArenaDanger?.view?.(t)?.flick ?? 1), C = g.fury > .5 ? RED : '#c4a6ff', z = solid() ? 1.27 : 0; ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const q of [1, -1]) { const x = .30, y = .105 * q, X1 = t.x + r * (c * x - s * y), Y1 = y0 + r * ((s * x + c * y) * (solid() ? .93 : 1) - z * UP * 1.12); glow(X1, Y1, r * (.20 + .10 * g.fury), C, al); glow(X1, Y1, r * .085, '#ffffff', al * .9); if (g.fury > .4 && running && rnd() < .16) flutter('ember', X1, Y1, 4, rnd(-14, 14), rnd(-14, 14), rnd(30, 70), rnd(1.2, 2.2), '#ff7a3a', rnd(.5, .9)); }
     ctx.restore();
   }

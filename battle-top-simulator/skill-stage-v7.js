@@ -140,7 +140,7 @@
   /* ======================================== finishes ======================================== */
   const finished = new WeakSet();
   function burstApart(t, call) {
-    if (finished.has(t)) return; finished.add(t); const x = t.x, y = t.y, r = t.r, base = rnd(TAU), sg = t.c.spin === 'L' ? -1 : 1, P = t.c.primary;
+    if (finished.has(t)) return; finished.add(t); const x = t.x, y = t.y, r = t.r, base = window.ArenaDanger?.seam?.(t) ?? rnd(TAU), sg = t.c.spin === 'L' ? -1 : 1, P = t.c.primary;
     for (let i = 0; i < 3; i++) { const o = base + i * TAU / 3, a = t.angle + sg * o, v = rnd(110, 190); ghost(t, { x, y, h: 10, vx: t.vx * .25 + cos(a) * v + -sin(a) * sg * 70, vy: t.vy * .25 + sin(a) * v + cos(a) * sg * 70, vh: rnd(150, 240), g: 560, vr: sg * rnd(6, 13), vl: rnd(2, 5) * (i % 2 ? 1 : -1), prec: a, dur: 1.9, out: .5, floor: 'bounce', shadow: 1, cut: [o, PI / 3], hidePart: 'chip', bodyAngle: t.angle }); }
     ghost(t, { x, y, h: 14, vx: t.vx * .3 + rnd(-40, 40), vy: t.vy * .3 + rnd(-40, 40), vh: 330, g: 560, vr: 14, vl: 5, prec: rnd(TAU), dur: 2.2, out: .5, floor: 'bounce', shadow: 1, onlyPart: 'chip' });
     shower(x, y, 12, 0, TAU, 60, 90, 360, ['#fff3cf', '#ffc66a', P, '#ff8f3a'], .9, 1.9, 1.1); front(x, y, r * .5, r * 5.5, P, .6, .22, .9); front(x, y, r * .3, r * 3.2, '#ffffff', .32, .3, .9, false); dustRing(x, y, r * .5, 190, 16, '#a9b6c9', .32, .9);
@@ -148,8 +148,8 @@
     call('爆裂！', x, y - r * 2.2, '#ff8a7a', 1.35); quake(12);
   }
   function ringOut(t, call) {
-    if (finished.has(t)) return; finished.add(t); const cx = W / 2, cy = H / 2, d = hypot(t.x - cx, t.y - cy) || 1, ox = (t.x - cx) / d, oy = (t.y - cy) / d, v = clamp(hypot(t.vx, t.vy) * .42, 62, 112), m = hypot(t.vx, t.vy) || 1, sg = t.c.spin === 'L' ? -1 : 1;
-    ghost(t, { x: t.x, y: t.y, h: 12, vx: (t.vx / m * .35 + ox * .65) * v, vy: (t.vy / m * .35 + oy * .65) * v, vh: 250, g: 470, vr: (t.omega || 30 * sg) * .5, lean: .35, prec: atan2(oy, ox), vl: 1.6, dur: 1.6, out: .45, floor: 'bounce', shadow: 1, bodyAngle: t.angle, step(a) { a.s = t.r * (1 + max(0, a.h) / 190); } });
+    if (finished.has(t)) return; finished.add(t); const cx = W / 2, cy = H / 2, d = hypot(t.x - cx, t.y - cy) || 1, ox = (t.x - cx) / d, oy = (t.y - cy) / d, fell = t.dgRim > 0, v = fell ? 84 : clamp(hypot(t.vx, t.vy) * .42, 62, 112), m = hypot(t.vx, t.vy) || 1, sg = t.c.spin === 'L' ? -1 : 1;
+    ghost(t, { x: t.x, y: t.y, h: 12, vx: (t.vx / m * .35 + ox * .65) * v, vy: (t.vy / m * .35 + oy * .65) * v, vh: fell ? 96 : 250, g: 470, vr: (t.omega || 30 * sg) * .5, lean: fell ? .85 : .35, prec: atan2(oy, ox), vl: fell ? 3.4 : 1.6, dur: 1.6, out: .45, floor: 'bounce', shadow: 1, bodyAngle: t.angle, step(a) { a.s = t.r * (1 + max(0, a.h) / 190); } });
     shower(t.x, t.y, 10, atan2(oy, ox), 1.7, 34, 90, 330, ['#ffffff', '#ffe08a', t.c.primary], .7, 1.8); front(t.x, t.y, 8, 80, '#ffe2a0', .5, .22, .85, false); dustRing(t.x, t.y, 6, 90, 8); call('出界！', t.x - ox * 34, t.y - oy * 34, '#ffd36e', 1.25); quake(8);
   }
 

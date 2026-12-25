@@ -12,7 +12,7 @@ collide=function(a,b){
  const lift=clamp(impact/430,0,.72);a.lift=clamp(a.lift+lift*(.42+b.c.a/220),0,1);b.lift=clamp(b.lift+lift*(.42+a.c.a/220),0,1);a.tiltVel+=(rnd(-1,1)*.22+impact*.0015)/a.tip.stability;b.tiltVel+=(rnd(-1,1)*.22+impact*.0015)/b.tip.stability;
  a.burstMeter+=burstGain(a,shock*align*(112-a.c.b)/56000);b.burstMeter+=burstGain(b,shock*align*(112-b.c.b)/56000);
  const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;emit(cx,cy,'#fff7d6',Math.min(38,10+impact/6),clamp(.55+impact/260,.6,1.35));emit(cx,cy,'#ffb74d',Math.min(20,5+impact/11),.72,'streak');wave(cx,cy,'#fff',clamp(24+impact*.16,24,62));shake=Math.max(shake,clamp(impact*.035,2,13));flash=Math.max(flash,clamp(impact/600,.06,.48));
- [a,b].forEach(t=>{if(t.burstMeter>=100){t.burst=true;emit(t.x,t.y,t.c.primary,90,1.85);emit(t.x,t.y,t.c.accent,45,1.3,'streak');shake=18;flash=1;addLog(`${t.c.name} 的棘輪承受累積衝擊後爆裂！`)}});
+ [a,b].forEach(t=>{if(t.burstMeter>=100&&window.ArenaDanger?.breaks(t)!==false){t.burst=true;emit(t.x,t.y,t.c.primary,90,1.85);emit(t.x,t.y,t.c.accent,45,1.3,'streak');shake=18;flash=1;addLog(`${t.c.name} 的棘輪承受累積衝擊後爆裂！`)}});
 };
 
 const visualArena=drawArenaBase;

@@ -238,7 +238,7 @@
     const sp = sprite(t, R, px), size = sp.size, half = size / 2;
     const scale = r / R, angle = +t.angle || 0, dir = c.spin === 'L' ? -1 : 1;
     const spinRatio = u(Math.abs(t.omega ?? t.spin ?? 0) / Math.max(20, Math.abs(t.omega0 || 50)));
-    const tilt = clamp(+t.tilt || 0, 0, .98), prec = +t.precession || 0;
+    const D = opts.preview ? null : window.ArenaDanger?.view?.(t) || null, tilt = clamp(D && D.tip > 0 ? D.tip : (+t.tilt || 0) * (D ? D.lean : 1), 0, 1.2), prec = (+t.precession || 0) + (D ? D.prec : 0);
     const stopped = (t.energy || 0) <= 0;
     // entry: the tops drop into the bowl during the first moments of a battle
     const entry = opts.preview ? 1 : clamp((time || 0) / .55, 0, 1), drop = 1 - entry * entry * (3 - 2 * entry);
@@ -297,12 +297,16 @@
       // a hit flashes the whole top white for an instant
       const flashHit = u(t.ixHitFlash || 0) * .8 + u(t.skillClashPulse || 0) * .25;
       if (flashHit > .03) { s.globalCompositeOperation = 'source-atop'; s.fillStyle = `rgba(255,255,255,${flashHit * .55})`; s.fillRect(-half, -half, size, size); }
+      if (D && D.dim > .01) { s.globalCompositeOperation = 'source-atop'; s.fillStyle = `rgba(5,8,18,${D.dim * .8})`; s.fillRect(-half, -half, size, size); }
       // place it: tilt squashes the disc along the direction it leans
       g.translate(x, y);
       g.rotate(prec); g.scale(1, 1 - tilt * .34); g.rotate(-prec);
-      const k = scale * (1 + drop * 1.1) / px;
+      const k = scale * (1 + drop * 1.1) / px, whole = () => g.drawImage(scratch, 0, 0, size, size, -half * k, -half * k, size * k, size * k), loose = D?.apart;
       g.globalAlpha *= .25 + .75 * entry;
-      g.drawImage(scratch, 0, 0, size, size, -half * k, -half * k, size * k, size * k);
+      if (!loose) whole(); else {                                                     // it works loose: three wedges a little apart, the light inside between them, the hub on top
+        window.ArenaDanger.core(g, t, 0, 0, r); for (let i = 0; i < loose.n; i++) { const a = angle + dir * (loose.at + i * TAU / loose.n), q = loose.gap[i] * r; g.save(); g.translate(Math.cos(a) * q, Math.sin(a) * q); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r * 1.7, a - Math.PI / loose.n, a + Math.PI / loose.n); g.closePath(); g.clip(); whole(); g.restore(); }
+        g.save(); g.beginPath(); g.arc(0, 0, r * .36, 0, TAU); g.clip(); whole(); g.restore();
+      }
       // thin rim light on the lit side (screen space)
       if (f.style === 'lobe' || f.style === 'gear' || f.style === 'wood') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = r * .04; g.beginPath(); g.arc(0, 0, r * .93, 3.6, 4.7); g.stroke(); }
     } finally { g.restore(); }

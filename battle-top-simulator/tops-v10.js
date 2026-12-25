@@ -330,7 +330,7 @@
     }
   };
 
-  const T = window.ArenaBalance?.TUNE.trim; if (T) Object.assign(T, { magnet: .936, spider: 1.000, armadillo: 1.101, drill: 1.142, scorpion: 1.108, lotus: 1.061, drum: .969, corsair: .942, gate: .981, roulette: .953 });   // see battle-balance.js
+  const T = window.ArenaBalance?.TUNE.trim; if (T) Object.assign(T, { magnet: .950, spider: 1.021, armadillo: 1.107, drill: 1.103, scorpion: 1.102, lotus: 1.068, drum: .970, corsair: .957, gate: .975, roulette: .955 });   // see battle-balance.js
   /* two against two: which special cores they team up with, and what the pair is called */
   const R = window.__relayTeamSynergy, TEAMS = {
     enchantressSiren: { corsairHelm: '破浪航歌', lotusBloom: '蓮潮月影' }, skyPouncer: { moonGate: '月門天襲', ricochetArmadillo: '彈空俯衝', corsairHelm: '順風揚帆' }, bloodrageBerserker: { burrowDrill: '鑽地怒濤', amberScorpion: '毒怒穿心', thunderDrum: '戰鼓血怒' },
