@@ -34,9 +34,11 @@
       taijiMysticWheel: .900, skyPouncer: .924, golem: .927, mail: .940, dragoon: .960, omniObserver: .967,
       bloodrageBerserker: .994, rod: .995, meteor: 1.002, shark: 1.061, tyranno: 1.068, wolf: 1.069,
       dran: 1.101, phoenix: 1.136, pegasus: 1.153, twinNova: 1.200, breaker: 1.218, twinNovaChild: 1.060,
-      worldpressColossus: .340                                             // stands alone against two
+      worldpressColossus: .660                                             // stands alone against two
     },
-    plate: { worldpressColossus: .67 }                                     // share of the burst damage from hits that counts (two rivals wear at it, one after the other)
+    plate: { worldpressColossus: .70 },                                    // share of the burst damage from hits that counts (two rivals wear at it, one after the other)
+    fury: .66,                                                             // a furious giant (titan-v11.js) holds on to its spin
+    siege: { spin: .70, burst: .75 }                                       // it comes to blows all the time, so in its battles every blow costs both sides a little less
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -57,10 +59,11 @@
   // the end of a step: all that rubbed, hit or drained the spin counts by the flywheel's share (gains too, so nothing is won for free)
   /* custom tops keep the level they always had: modest sliders get a better flywheel, maxed-out ones a plainer one */
   const trimOf = c => { const v = TUNE.trim[c?.shape]; if (v) return v; if (c?.shape !== 'balanced') return 1; const m = (c.a + c.d + c.s + c.w + c.b) / 5; return .845 + .045 * smooth((m - 72) / 8) + .13 * smooth((m - 80) / 10) + .05 * smooth((m - 90) / 10); };
+  const siege = () => tops.some(o => o.c?.juggernautEngine);
   const settle = (t, w0) => {
     const w1 = t.omega || 0; if (w1 === w0 || !(w0 * w1 > 0)) return;
     const lost = Math.abs(w1) < Math.abs(w0);
-    t.omega = w0 + (w1 - w0) * TUNE.flywheel * (t.phaseInvisible ? TUNE.cloakLoss : 1) * (lost ? trimOf(t.c) : 1); t.spin = t.omega;
+    t.omega = w0 + (w1 - w0) * TUNE.flywheel * (t.phaseInvisible ? TUNE.cloakLoss : 1) * (lost ? trimOf(t.c) * (t.gtRage ? TUNE.fury : 1) * (siege() ? TUNE.siege.spin : 1) : 1); t.spin = t.omega;
   };
 
   window.arenaRingGuard = (t, barrier0, kinetic, opening) => {
@@ -77,7 +80,7 @@
   window.arenaBurstGain = (t, g) => {
     if (!(g > 0)) return g;
     const y = youth(t), k = TUNE.burstEarly + (TUNE.burstLate - TUNE.burstEarly) * (1 - y);
-    return Math.min(prevBurstGain(t, g) * k, TUNE.burstHitCap) * (TUNE.plate[t.c?.shape] || 1);
+    return Math.min(prevBurstGain(t, g) * k, TUNE.burstHitCap) * (TUNE.plate[t.c?.shape] || 1) * (siege() ? TUNE.siege.burst : 1);
   };
 
   // a clean hit wears the target's spin down a little (attack stat of the striker)

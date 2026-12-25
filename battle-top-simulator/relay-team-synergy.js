@@ -85,7 +85,7 @@
     },
     worldpressColossus:{
       name:'鎮界巨神',skill:'鎮界震撼',icon:'震',color:'#a68cff',interval:[99,99],partners:[],doubleSlot:true,
-      detail:'單顆占用兩棒，無普通搭檔。以巨軀重壓、地表崩裂、全場震動與彈起效果獨立作戰。',
+      detail:'單顆占用兩棒，無普通搭檔。從天而降，一步步逼近對手：越靠近它越沉重，每踏一步，附近的陀螺都被震得跳起來。',
       stats:{}
     }
   };
@@ -160,6 +160,8 @@
     if(keys.reserve)state.reserveKeys[team]=keys.reserve;
     applying=true;
     if(render)renderPanel(id);
+    const label=document.querySelector(team?'#n2':'#n1');                      // the line above the arena names the top that starts
+    if(label&&!running&&!document.querySelector('#'+id)?.closest('.side')?.classList.contains('veiled'))label.textContent=cfg[id].name;
     applying=false;
     window.__relayBattleAPI?.renderAllReserve?.();
     window.__relayBattleAPI?.renderRelayStatus?.();
@@ -176,7 +178,18 @@
   function slotCard(label,key,role){
     const c=metaPresets[key];
     if(!c)return `<div class="relay-core-slot empty"><span>${label}</span><b>已占用</b><small>此核心單顆占用兩個棒次</small></div>`;
-    return `<div class="relay-core-slot ${role}"><span>${label}</span><b>${c.name}</b><small>${role==='special'?'特殊核心':'普通搭檔'}・${typeName(c)}</small></div>`;
+    const pic=window.ArenaTopPicker?.picture?.(key);
+    return `<div class="relay-core-slot ${role}${pic?' pictured':''}">${pic?`<i class="tp-pic" style="${pic}" aria-hidden="true"></i>`:''}<span>${label}</span><b>${c.name}</b><small>${role==='special'?'特殊核心':'普通搭檔'}・${typeName(c)}</small></div>`;
+  }
+  /* one top for both places: it fills the whole card, drawn from the real model where the phone can do that */
+  function titanCard(key){
+    const c=metaPresets[key],pic=window.ArenaTopPicker?.picture?.(key)||'';
+    return `<div class="relay-core-slot special titan"><i class="tp-pic" style="${pic}" aria-hidden="true"></i><canvas class="titan-pic" width="520" height="520" aria-hidden="true"></canvas><span>第 1 棒＋第 2 棒</span><b>${c.name}</b><small>單顆占用兩個棒次<br>${typeName(c)}・獨自迎戰兩顆</small></div>`;
+  }
+  function paintTitan(cv,key){
+    if(!cv?.isConnected||document.documentElement.dataset.arenaModels!=='v7')return;
+    const g=cv.getContext('2d'),S=cv.width;g.clearRect(0,0,S,S);
+    try{window.ArenaModels.render(g,{c:{...metaPresets[key],preset:key},x:S*.5,y:S*.58,r:S*.262,angle:.35,energy:100,omega:0,omega0:50,tilt:.02,precession:1.1,index:0,ixHitFlash:0},{preview:true});cv.previousElementSibling?.classList.add('done')}catch(_){}
   }
 
   function renderBuilder(team){
@@ -199,12 +212,12 @@
         <button type="button" data-order="partner" class="${b.order==='partner'?'active':''}" ${def.doubleSlot?'disabled':''}>普通先發</button>
       </div>
       <div class="relay-lineup-preview">
-        ${slotCard('第 1 棒',keys.lead,isSpecial(metaPresets[keys.lead])?'special':'ordinary')}
-        ${slotCard('第 2 棒',keys.reserve,isSpecial(metaPresets[keys.reserve])?'special':'ordinary')}
+        ${def.doubleSlot?titanCard(b.core):slotCard('第 1 棒',keys.lead,isSpecial(metaPresets[keys.lead])?'special':'ordinary')+slotCard('第 2 棒',keys.reserve,isSpecial(metaPresets[keys.reserve])?'special':'ordinary')}
       </div>
       <div class="relay-bond-skill">
         <div class="relay-bond-icon">${def.icon}</div><div><strong>${def.skill}・${variant}</strong><p>${def.detail}</p></div>
       </div>`;
+    if(def.doubleSlot)setTimeout(()=>paintTitan(box.querySelector('.titan-pic'),b.core),40);
 
     box.querySelector('[data-relay-core]').onchange=e=>{
       b.core=e.target.value;
@@ -415,7 +428,15 @@
     .relay-builder-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}.relay-builder-title span{display:block;color:#93a5c4;font-size:10px}.relay-builder-title strong{display:block;color:#fff;font-size:15px;margin-top:1px}.relay-builder-title i{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:1px solid color-mix(in srgb,var(--bond-color) 55%,transparent);background:color-mix(in srgb,var(--bond-color) 15%,#0d1424);color:#fff;font-style:normal;font-weight:1000;box-shadow:0 0 18px color-mix(in srgb,var(--bond-color) 22%,transparent)}
     .relay-builder-field{display:block;margin:8px 0}.relay-builder-field>span{display:block;margin:0 0 5px;color:#c7d1e4;font-size:11px;font-weight:900}.relay-builder-field select{width:100%;padding:9px 10px;border-radius:11px;border:1px solid #ffffff1b;background:#0c1425;color:#fff}.relay-builder-field select:focus{border-color:var(--bond-color);box-shadow:0 0 0 3px color-mix(in srgb,var(--bond-color) 13%,transparent)}
     .relay-order-switch{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:9px 0}.relay-order-switch button{padding:8px;border-radius:10px;border:1px solid #ffffff15;background:#ffffff08;color:#9facbf;font-size:10px}.relay-order-switch button.active{border-color:color-mix(in srgb,var(--bond-color) 52%,transparent);background:color-mix(in srgb,var(--bond-color) 15%,#101827);color:#fff;box-shadow:inset 0 0 14px color-mix(in srgb,var(--bond-color) 9%,transparent)}.relay-order-switch.disabled{opacity:.55}
-    .relay-lineup-preview{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:9px 0}.relay-core-slot{min-width:0;padding:9px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}.relay-core-slot span{display:block;color:#8fa0bd;font-size:9px}.relay-core-slot b{display:block;overflow:hidden;margin:3px 0 2px;color:#fff;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.relay-core-slot small{display:block;color:#9facbf;font-size:9px}.relay-core-slot.special{border-color:color-mix(in srgb,var(--bond-color) 48%,transparent);background:color-mix(in srgb,var(--bond-color) 10%,#0d1423)}.relay-core-slot.empty{border-style:dashed}
+    .relay-lineup-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:7px;margin:9px 0;container-type:inline-size}.relay-core-slot{min-width:0;padding:9px;border:1px solid #ffffff14;border-radius:12px;background:#ffffff06}.relay-core-slot span{display:block;color:#8fa0bd;font-size:9px}.relay-core-slot b{display:block;overflow:hidden;margin:3px 0 2px;color:#fff;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.relay-core-slot small{display:block;color:#9facbf;font-size:9px}.relay-core-slot.special{border-color:color-mix(in srgb,var(--bond-color) 48%,transparent);background:color-mix(in srgb,var(--bond-color) 10%,#0d1423)}.relay-core-slot.empty{border-style:dashed}
+    .relay-core-slot.pictured{position:relative;padding-right:74px;min-height:64px}.relay-core-slot .tp-pic{position:absolute;right:6px;top:50%;width:64px;transform:translateY(-50%);filter:drop-shadow(0 4px 7px #000b)}
+    .relay-core-slot.titan{position:relative;grid-column:1/-1;min-height:204px;padding:16px;overflow:hidden;border-color:#a68cff88;background:radial-gradient(circle at 68% 60%,#7f55ff66,transparent 52%),linear-gradient(115deg,#0b0816,#1b1233 70%,#0c0919);box-shadow:inset 0 0 46px #000c,0 0 26px #7f55ff26}
+    .relay-core-slot.titan::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,#0b0816e6 8%,#0b081688 34%,transparent 56%),radial-gradient(120% 60% at 70% 112%,#000c,transparent 60%)}
+    .relay-core-slot.titan>span,.relay-core-slot.titan>b,.relay-core-slot.titan>small{position:relative;z-index:1}.relay-core-slot.titan>b{margin:6px 0 8px;font-size:25px;letter-spacing:.04em;text-shadow:0 2px 14px #000}.relay-core-slot.titan>small{line-height:1.6}
+    .relay-core-slot.titan .titan-pic,.relay-core-slot.titan .tp-pic{position:absolute;right:-22px;top:-18px;width:258px;height:258px;transform:none;transform-origin:50% 78%;filter:drop-shadow(0 10px 16px #000c);animation:titanTread 2.9s cubic-bezier(.4,0,.2,1) infinite}.relay-core-slot.titan .tp-pic.done{display:none}
+    @keyframes titanTread{0%,100%{transform:none}38%{transform:translate(0,-5px) scale(1.012)}46%{transform:translate(0,4px) scale(1.004,.988)}50%{transform:translate(-1.5px,1px)}54%{transform:translate(1px,2px)}60%{transform:none}}
+    @container (max-width:300px){.relay-core-slot.titan{min-height:286px;background:radial-gradient(circle at 50% 66%,#7f55ff66,transparent 56%),linear-gradient(170deg,#0b0816,#1b1233 70%,#0c0919)}.relay-core-slot.titan::after{background:linear-gradient(180deg,#0b0816d9 8%,transparent 46%),radial-gradient(120% 40% at 50% 108%,#000c,transparent 60%)}.relay-core-slot.titan .titan-pic,.relay-core-slot.titan .tp-pic{right:calc(50% - 129px);top:62px}}
+    @media(prefers-reduced-motion:reduce){.relay-core-slot.titan .titan-pic,.relay-core-slot.titan .tp-pic{animation:none}}
     .relay-bond-skill{display:flex;gap:9px;align-items:flex-start;padding:9px;border:1px solid color-mix(in srgb,var(--bond-color) 35%,transparent);border-radius:13px;background:linear-gradient(135deg,color-mix(in srgb,var(--bond-color) 10%,transparent),#ffffff03)}.relay-bond-icon{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:9px;background:color-mix(in srgb,var(--bond-color) 18%,#101727);color:#fff;font-size:12px;font-weight:1000}.relay-bond-skill strong{display:block;color:#fff;font-size:11px}.relay-bond-skill p{margin:3px 0 0;color:#9facbf;font-size:9.5px;line-height:1.45}
     @media(max-width:660px){.relay-core-builder{padding:10px}.relay-lineup-preview{grid-template-columns:1fr}.relay-order-switch button{padding:9px}}
   `;
@@ -423,6 +444,7 @@
 
   inferBuilder(0);inferBuilder(1);
   if($q('#relayBattleMode')?.value==='relay'){applyBuilder(0,true);applyBuilder(1,true)}else renderAllBuilders();
+  addEventListener('load',()=>{if($q('#relayBattleMode')?.value==='relay'&&!running)renderAllBuilders()});          // the pictures are there now
   window.__relayTeamSynergy={definitions:CORE_DEFS,variants:VARIANTS,builders,active:activeBonds,bondForTeam,ordinaryKeys};
   document.documentElement.dataset.relayTeamSynergy='v2';
 })();

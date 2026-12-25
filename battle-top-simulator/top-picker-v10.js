@@ -6,7 +6,7 @@
    Interface only. */
 (() => {
   const KEYS = ['polarMagnet', 'silkMatron', 'ricochetArmadillo', 'burrowDrill', 'amberScorpion', 'lotusBloom', 'thunderDrum', 'corsairHelm', 'moonGate', 'fortuneWheel', 'shark', 'wizard', 'aero', 'dran', 'cobalt', 'silver', 'meteor', 'phoenixT1', 'tyrannoT1', 'knightT1', 'whaleT1', 'golemT1', 'rodBreaker', 'woodenSage', 'twinNova', 'skyPouncer', 'mirageChameleon', 'enchantressSiren', 'bloodrageBerserker', 'omniObserver', 'taijiMysticWheel', 'sevenfoldSwordSovereign', 'chronoClockEmperor', 'worldpressColossus', 'custom'];
-  const COLS = 7, ROWS = Math.ceil(KEYS.length / COLS), SRC = 'tops-atlas-v10.webp?v=1', TYPES = { attack: '攻擊型', defense: '防禦型', stamina: '持久型', balance: '平衡型' }, FILTERS = [['all', '全部'], ['new', '新登場'], ['attack', '攻擊'], ['defense', '防禦'], ['stamina', '持久'], ['balance', '平衡']];
+  const COLS = 7, ROWS = Math.ceil(KEYS.length / COLS), SRC = 'tops-atlas-v10.webp?v=2', TYPES = { attack: '攻擊型', defense: '防禦型', stamina: '持久型', balance: '平衡型' }, FILTERS = [['all', '全部'], ['new', '新登場'], ['attack', '攻擊'], ['defense', '防禦'], ['stamina', '持久'], ['balance', '平衡']];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])), isNew = c => c?.tier === 'NEW', picture = key => { const i = KEYS.indexOf(key); return i < 0 ? '' : `background-image:url(${SRC});background-position:${(i % COLS) / (COLS - 1) * 100}% ${Math.floor(i / COLS) / (ROWS - 1) * 100}%`; };
   const css = document.createElement('style'); css.textContent = `
 .tp-pic{display:block;aspect-ratio:1;background-size:${COLS * 100}% ${ROWS * 100}%;background-repeat:no-repeat}
@@ -68,5 +68,5 @@
     const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = COLS * size; cv.height = ROWS * size; for (const [i, k] of KEYS.entries()) { const c = { ...metaPresets[k], preset: k }, r = window.ArenaForge.tile({ c, angle: .35, precession: 0, energy: 100 }, { size: size * 2, inc: .62, fine: true, time: 1.3, chip: .2, state: { c, energy: 100 } }); if (r) { g.imageSmoothingQuality = 'high'; g.drawImage(r.canvas, r.sx, r.sy, r.s, r.s, (i % COLS) * size, Math.floor(i / COLS) * size, size, size); } await new Promise(q => setTimeout(q, 0)); } return cv;
   }
   const later = window.requestIdleCallback || (f => setTimeout(f, 2500)); addEventListener('load', () => setTimeout(() => later(() => { new Image().src = SRC; }), 1500));           // there for the first tap, and for playing offline
-  window.ArenaTopPicker = { open, close, atlas, keys: KEYS, get isOpen() { return !!sheet; } };
+  window.ArenaTopPicker = { open, close, atlas, picture, keys: KEYS, get isOpen() { return !!sheet; } };
 })();

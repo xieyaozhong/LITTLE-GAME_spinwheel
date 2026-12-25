@@ -67,7 +67,7 @@
     if (dv > 60) f.burstMeter += (window.arenaBurstGain || ((_, g) => g))(f, dv * .030 * (112 - (f.c.b || 70)) / 42);
     f.ixHitFlash = Math.min(1, (f.ixHitFlash || 0) + clamp(dv / 130, .12, 1)); f.ixQuiet = t.ixQuiet = 0; if (t.ixStats) t.ixStats.dealt += dv; if (f.burstMeter >= 100 && !f.burst) burst(f);
     if (!o.mute) fx({ type: 'mvHit', a: t, b: f, id: o.id || t.mvId, k: o.k || '', n: o.n || 0, x, y, ux, uy, dv });
-    if (dv >= TUNE.breakBy && gathering(f) && f.mvT > .06) snap(f, t, ux, uy);
+    if (dv >= TUNE.breakBy * (M[f.mvId]?.tough || 1) && gathering(f) && f.mvT > .06) snap(f, t, ux, uy);
     return true;
   }
   /* 破招: a big move is being wound up and something strong enough lands. The gathered 氣 scatters, the top staggers, the breaker gains some */
@@ -106,6 +106,7 @@
   /* ---------------------------------------- the moves ----------------------------------------
      big        needs the full gauge            wind   s of wind-up         max   s it may last
      ctl: 0     the top keeps playing on its own while the move runs
+     tough: n   so much more than for others is needed to break its wind-up
      self: 1    needs no rival within reach     reach  gap to the rival that suits it [from, to]
      can        (t, f, g) further conditions; g = {gap, closing (px/s), ux, uy, fv (rival's speed)}
      start / step (return true when done) / hit (first touch of a contact; true = done) / end                       */
@@ -408,7 +409,7 @@
     },
     /* ---------- 鎮界巨神 ---------- */
     steles: {
-      name: '界碑封場', big: 1, text: '四座界碑圍住對手，接著一齊向內倒下。', wind: .5, max: 2.7, ctl: 0,
+      name: '界碑封場', big: 1, text: '四座界碑圍住對手，接著一齊向內倒下，巨神的重拳同時砸落。', wind: .5, max: 2.7, ctl: 0,
       start(t, f) { t.mvX = f.x + f.vx * .18; t.mvY = f.y + f.vy * .18; const d = mag(t.mvX - W / 2, t.mvY - H / 2), m = outerR - 112; if (d > m) { t.mvX = W / 2 + (t.mvX - W / 2) / d * m; t.mvY = H / 2 + (t.mvY - H / 2) / d * m; } for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * TAU / 4; wall(t, { k: 'stele', n: i, x: t.mvX + Math.cos(a) * 88, y: t.mvY + Math.sin(a) * 88, r: 18, arm: .18 + i * .06, life: 2.5, hp: 99, dv: 46, drain: .5 }); } },
       step(t, f, dt, T) { if (T < 2.25) return false; part(t, f, 1); t.mvWalls = t.mvWalls.filter(w => w.k !== 'stele'); shock(t, t.mvX, t.mvY, 100, 90, 250, { drain: 4, hop: 220, k: 'topple' }); return true; }
     },
@@ -471,7 +472,7 @@
   function hold(t) {
     const q = (k, v) => { if (typeof t[k] === 'number' && t[k] < v) t[k] = v; }, c = t.c; q('xDashCooldown', .25);
     if (c.phaseCloak) { q('phaseCooldown', .6); q('phaseReactiveCooldown', .6); } if (c.sevenSword) q('swordCooldown', .5); if (c.rageEngine) q('rageSkillCooldown', .5); if (c.timeStopEngine) q('chronoCooldown', .6);
-    if (c.skyPouncer) q('skyJumpCooldown', .6); if (c.charmAura || c.charmEngine) q('charmCooldown', .6); if (c.counterTarget === 'wizardRod') q('breakerLungeCooldown', .3); if (c.juggernautEngine) q('colossusVortexCooldown', .6);
+    if (c.skyPouncer) q('skyJumpCooldown', .6); if (c.charmAura || c.charmEngine) q('charmCooldown', .6); if (c.counterTarget === 'wizardRod') q('breakerLungeCooldown', .3); if (c.juggernautEngine) { q('colossusVortexCooldown', .6); q('colossusQuakeTimer', .7); }
   }
   function begin(t, id, f, copy = 0) {
     if (id === 'copy') { const theirs = f && f.mvSet?.big; id = theirs && theirs !== 'copy' && theirs !== 'steles' ? theirs : 'prism'; if (id === 'pincer') id = 'orbit'; copy = id === 'prism' ? 0 : 1; }
@@ -605,7 +606,7 @@
     }
     const lead = t.mvLead && t.mvLead.mvPh === 2 && t.mvLead.mvId === 'pincer' && t.mvLead !== t ? t.mvLead : t, m = M[lead.mvId]; if (!lead.mvPh || !m) return;
     if (lead.mvPh === 1) {
-      if (m.big && v >= TUNE.breakAt && lead === t && t.mvT > .1 && -(fv[0] * nx + fv[1] * ny) > v * .55) snap(t, f, -nx, -ny);
+      if (m.big && v >= TUNE.breakAt * (m.tough || 1) && lead === t && t.mvT > .1 && -(fv[0] * nx + fv[1] * ny) > v * .55) snap(t, f, -nx, -ny);
       return;
     }
     if (!m.hit) return; if (lead.mvCtl || t !== lead) { t.vx = lerp(t.vx, vx, TUNE.follow); t.vy = lerp(t.vy, vy, TUNE.follow); } keepSpin(TUNE.armour); if (m.hit(lead, f, nx, ny, v, t)) finish(lead);

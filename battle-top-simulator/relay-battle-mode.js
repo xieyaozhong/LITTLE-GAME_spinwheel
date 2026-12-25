@@ -181,7 +181,8 @@
       return;
     }
     const valid=validLineups();
-    const doubleTeams=[0,1].filter(team=>isDoubleSlot(leadConfig(team)));
+    const hidden=team=>!running&&!!$q(team===0?'#p1':'#p2')?.closest('.side')?.classList.contains('veiled');      // online, nobody is told what the other side is picking
+    const doubleTeams=[0,1].filter(team=>isDoubleSlot(leadConfig(team))&&!hidden(team));
     host.className=`relay-status ${kind||(!valid?'error':'')}`;
     if(message)host.innerHTML=message;
     else if(doubleTeams.length){

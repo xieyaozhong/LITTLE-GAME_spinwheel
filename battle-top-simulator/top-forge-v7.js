@@ -149,15 +149,16 @@
     return [c.metal || '#d6e6f5', p, q, c.accent || '#f3fbff', extra.dark || mixc(mixc(p, q, .5), '#0b101b', .84), extra.a || mixc(p, '#ffffff', .45), extra.b || mixc(q, '#000000', .35), '#f6f8fb'];
   }
   document.addEventListener('webglcontextlost', () => cache.clear(), true);
-  /* one picture of one top. o: size (px), inc (view angle), span (how far it turned during the exposure), K, lean, fx … */
+  /* one picture of one top. o: size (px), inc (view angle), span (how far it turned during the exposure), K, lean, fx …
+     only: 'lower' / 'upper' leaves out the parts that are / are not marked `upper` (a design that towers over the others) */
   function jobOf(t, o = {}) {
     const m = modelFor(t, o.fine ?? ((o.size || 200) / (2 * (o.half || 1.42)) > FINE && !inBattle())); if (!m) return null;
     const c = t.c || {}, d = m.design, ang = +t.angle || 0, span = clamp(+o.span || 0, -2, 2), st = o.time ?? (typeof time === 'number' ? time : 0), chip = o.chip ?? ang * .06, inc = o.inc ?? .38, half = o.half || m.half;
     const K = o.K ?? (abs(span) < .015 ? 1 : clamp(Math.ceil(abs(span) * (o.size || 200) / (half * 2) / 5), 2, o.maxK || 6));
     return {
-      model: m, size: o.size || 200, pal: m.pal, K, time: st, mirror: c.spin === 'L', lean: o.lean || 0, prec: +t.precession || 0,
+      model: m, size: o.size || 200, pal: d.tones ? d.tones(o.state || t, m.pal) : m.pal, K, time: st, mirror: c.spin === 'L', lean: o.lean || 0, prec: +t.precession || 0,
       angle: f => ang - span * (1 - f), view: { inc, half, zoom: o.zoom || 1, ox: o.ox || 0, oy: o.oy ?? .42 * sin(inc), persp: o.persp ?? .10 },
-      pose(p, q, f) { if (p.anim === 'chip') q.own = chip; d.pose?.(p, q, o.state || t, f, st, ang); }, fx: o.fx || {}
+      pose(p, q, f) { if (o.only && !!p.upper !== (o.only === 'upper')) { q.hide = true; return; } if (p.anim === 'chip') q.own = chip; d.pose?.(p, q, o.state || t, f, st, ang); }, fx: o.fx || {}
     };
   }
   function tile(t, o = {}, base = 0) {

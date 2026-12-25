@@ -163,17 +163,19 @@
     }finally{ctx.restore()}
   }
 
+  /* titan-fx-v11.js stages the leap and the vortex now */
+  const solid=()=>!!window.ArenaTitan&&document.documentElement.dataset.titanFx==='v11';
   const PreviousTop=Top;
   Top=class Top extends PreviousTop{
     drawModel(speed){
-      const isColossus=!!this.c?.juggernautEngine&&!this.out&&!this.burst,lift=isColossus?bodyLift(this):0;
+      const isColossus=!solid()&&!!this.c?.juggernautEngine&&!this.out&&!this.burst,lift=isColossus?bodyLift(this):0;
       if(lift<=0)return super.drawModel(speed);
       const scale=1+clamp01((Number(this.colossusJumpHeight)||0)/.74)*.02;
       const previousLiftFlag=this.colossusSelfModelLift;this.colossusSelfModelLift=true;
       try{drawRaisedModel(this,lift,scale,()=>super.drawModel(speed))}finally{this.colossusSelfModelLift=previousLiftFlag}
     }
     draw(){
-      const isColossus=!!this.c?.juggernautEngine&&!this.out&&!this.burst;
+      const isColossus=!solid()&&!!this.c?.juggernautEngine&&!this.out&&!this.burst;
       if(!isColossus){super.draw();return}
       const state=skillState(this),lift=bodyLift(this);
       const engaged=state!=='idle'&&(state!=='quakeRecovery'||lift>0);

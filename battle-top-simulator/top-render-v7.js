@@ -17,7 +17,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   /* ---------- what a top looks like right now ---------- */
-  const views = new WeakMap();
+  const views = new WeakMap(), titan = () => window.ArenaTitan;             // the giant of titan-v11.js brings its own pose, height and shadow
   function viewOf(t) {
     let v = views.get(t); if (v) return v;
     v = { t, state: Object.create(t), last: +t.angle || 0, at: -1, span: 0, ice: 0, holo: 0, heat: 0, rim: 0, rimCss: '#ffffff', glow: 1, eye: 0, lean: 0, clear: window.ArenaContact ? window.ArenaContact.clearanceOf(t.c || {}) : .33, yy: 0, hand: 0 };
@@ -45,22 +45,25 @@
     if (foe) { let e = atan2(foe.y - t.y, foe.x - t.x) - v.eye; e = atan2(sin(e), cos(e)); v.eye += e * (1 - exp(-dt * 7)); }
     v.yy += dt * (t.c?.taijiV2 ? (t.taijiMode === 'yang' ? 3.4 : -1.2) : 1); if (t.chronoState !== 'stop') v.hand += dt;
     v.state.eyeAngle = foe ? v.eye : undefined; v.state.taijiAngle = v.yy; v.state.handTime = v.hand;
+    titan()?.look?.(t, v, dt);
     const over = (t.energy || 0) <= 0 ? .06 : 0; v.lean += (leanOf(+t.tilt || 0, v.clear) + over - v.lean) * (1 - exp(-dt * 30));
   }
   function fxOf(t, v) {
     return {
-      flash: (window.ArenaImpact ? window.ArenaImpact.heat(t) * .60 : u(t.ixHitFlash) * .34) + u(t.skillClashPulse) * .10, crack: u(((t.burstMeter || 0) - 38) / 62), heat: v.heat, ice: v.ice, glow: v.glow,
+      flash: ((window.ArenaImpact ? window.ArenaImpact.heat(t) * .60 : u(t.ixHitFlash) * .34) + u(t.skillClashPulse) * .10) * (t.c?.juggernautEngine ? .30 : 1), crack: u(((t.burstMeter || 0) - 38) / 62), heat: v.heat, ice: v.ice, glow: v.glow,
       rim: v.rimCss, rimA: v.rim, holo: v.holo, alpha: 1, seed: (t.index || 0) + 1, tint: null
     };
   }
 
   /* ---------- height and shadow ---------- */
   const RISE = .60, SH = 1.42, LX = .60, LY = .72, shades = new Map();              // how far up the screen a unit of height is; where the lamp throws shadows
-  const sunk = t => clamp(+t.mvSink || 0, 0, 1), heightOf = t => max(0, +t.wtH || 0), bigger = H => 1 + min(.6, H / 270);
+  const sunk = t => clamp(+t.mvSink || 0, 0, 1), heightOf = t => max(0, +t.wtH || 0) + (t.c?.juggernautEngine ? max(0, +t.colossusJumpHeight || 0) * (t.r || 40) * 1.2 : 0), bigger = H => 1 + min(.6, H / 270);
+  // a giant comes down out of the camera: the higher it is, the more of the picture it fills
+  const scaleAt = (t, H) => t.c?.juggernautEngine ? 1 + min(2.4, H / 250) : bigger(H), riseAt = (t, H) => t.c?.juggernautEngine ? min(H, 140) * RISE + max(0, H - 140) * .16 : H * RISE;
   // the outline of a top as a soft shadow: `still` keeps the blades, `spun` is what is left of them at full speed
   function shadeOf(t) {
     const m = F.modelFor(t, false); if (!m) return null; const key = m.key + (t.morphMode || '') + (t.c.spin === 'L' ? 'L' : ''); let s = shades.get(key); if (s) return s;
-    const q = F.tile({ c: t.c, angle: 0, precession: 0, morphMode: t.morphMode }, { size: 160, inc: 0, half: SH, oy: 0, persp: 0, time: 0, chip: 0, fine: false }, base()); if (!q) return null;
+    const q = F.tile({ c: t.c, angle: 0, precession: 0, morphMode: t.morphMode }, { size: 160, inc: 0, half: SH, oy: 0, persp: 0, time: 0, chip: 0, fine: false, only: m.design.upper ? 'lower' : null }, base()); if (!q) return null;
     const N = 96, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return [c, c.getContext('2d')]; }, [hard, hg] = mk(), [still, g] = mk(), [spun, z] = mk(); let i = 0;
     hg.drawImage(q.canvas, q.sx, q.sy, q.s, q.s, 0, 0, N, N); hg.globalCompositeOperation = 'source-in'; hg.fillStyle = '#01030a'; hg.fillRect(0, 0, N, N);
     for (const [r, n] of [[0, 1], [2, 6], [4.4, 10]]) for (let k = 0; k < n; k++) { g.globalAlpha = 1 / ++i; g.drawImage(hard, cos(k / n * TAU) * r, sin(k / n * TAU) * r); }
@@ -77,43 +80,54 @@
   }
 
   /* ---------- one batch per frame ---------- */
-  let frame = 0, batchFrame = -1, batchGen = -1, inScene = false, failed = false; const batch = new Map(), base = () => inScene && batchFrame === frame ? A3.state.used : 0;   // where free room starts in the tile picture
+  let frame = 0, batchFrame = -1, batchGen = -1, inScene = false, failed = false; const batch = new Map(), tall = new Map(), base = () => inScene && batchFrame === frame ? A3.state.used : 0;   // where free room starts in the tile picture
   const scaleOf = g => { const m = g.getTransform ? g.getTransform() : { a: 1, b: 0 }; return hypot(m.a, m.b); };
   const sizeFor = (r, half, px) => { const s = Math.ceil(r * 2 * half * px * Q.ss / 8) * 8; return clamp(s, 48, 768); };
   function prepare(px, extra) {                                                // extra: the props of this frame, drawn in the same go
-    batch.clear(); batchFrame = frame; const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), jobs = [];
+    batch.clear(); tall.clear(); batchFrame = frame; const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), jobs = [];
     for (const t of tops) {
       if (!t || !t.c || t.out || t.burst) continue; const v = viewOf(t); advance(t, v, now); if (v.holo > .98) continue;
-      const m = F.modelFor(t, false); if (!m) continue; shadeOf(t); const up = (1 + .16 * u(t.skyJumpHeight || 0)) * bigger(heightOf(t));
-      const j = F.jobOf(t, { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, fine: false, span: v.span, maxK: Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state });
+      const m = F.modelFor(t, false); if (!m) continue; shadeOf(t); const up = (1 + .16 * u(t.skyJumpHeight || 0)) * scaleAt(t, heightOf(t)), o = { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, fine: false, span: v.span, maxK: Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state }, two = m.design.upper;
+      const j = F.jobOf(t, two ? { ...o, only: 'lower', half: SH, size: clamp(Math.ceil(o.size * SH / m.half / 8) * 8, 48, 768) } : o); if (two && j) { const h2 = m.half * 1.2, k = F.jobOf(t, { ...o, only: 'upper', K: 1, half: h2, size: clamp(Math.ceil(o.size * 1.2 / 8) * 8, 48, 768) }); if (k) { jobs.push(k); tall.set(t, k); } }
       if (j) { const sink = sunk(t); if (sink > 0) { j.lift = -sink * 1.24; j.floor = .02; } jobs.push(j); batch.set(t, j); }
     }
     const own = jobs.length; if (extra) jobs.push(...extra); let all = jobs.length > 0 && A3.draw(jobs); failed = own > 0 && !all;
     if (failed && jobs.length > own) { jobs.length = own; failed = !A3.draw(jobs); }                      // too much at once: the tops come first
-    if (failed || !jobs.length) { A3.state.used = 0; batch.clear(); } batchGen = A3.state.gen; return all;
+    if (failed || !jobs.length) { A3.state.used = 0; batch.clear(); tall.clear(); } batchGen = A3.state.gen; return all;
+  }
+  /* the upper half of a giant: called once all the tops are drawn */
+  function drawTall(g) {
+    if (batchFrame !== frame || !tall.size) return; for (const [t, j] of tall) { if (!tops.includes(t)) continue; const H = heightOf(t), o = window.ArenaImpact?.offset?.(t) || [0, 0], a = titan()?.seen?.(t, H) ?? 1, low = H > 16 && batch.get(t); if (a <= .01) continue; g.save(); g.globalAlpha *= a; if (low) place(g, low, t.x + o[0], t.y + o[1] - riseAt(t, H), (+t.r || 16) * scaleAt(t, H)); place(g, j, t.x + o[0], t.y + o[1] - riseAt(t, H), (+t.r || 16) * scaleAt(t, H)); g.restore(); }
   }
   function place(g, j, x, y, r) { const h = j.view.half * r; g.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, x - h, y - h, h * 2, h * 2); }
+
+  /* the flat models know nothing of heights: here they are lifted, too. A giant in the air is left to titan-fx-v11.js, which draws it over everything else */
+  function flat(g, t, opts, gone) {
+    const live = !opts.preview && tops.includes(t), H = live ? heightOf(t) : 0; if (H < .8 && !gone) return V3.render(g, t, opts);
+    const r = max(4, +t.r || 16), k = scaleAt(t, H); if (H >= .8 && !titan()?.shade?.(g, t, H)) { g.fillStyle = `rgba(1,3,9,${.5 / (1 + H / 60)})`; g.beginPath(); g.ellipse(t.x + H * LX, t.y + H * LY, r * k, r * k * .94, 0, 0, TAU); g.fill(); }
+    if (H > 16 && t.c.juggernautEngine) return; g.save(); g.globalAlpha *= 1 - gone; g.translate(t.x, t.y - riseAt(t, H)); g.scale(k, k); g.translate(-t.x, -t.y); try { return V3.render(g, t, opts); } finally { g.restore(); }
+  }
 
   function render(g, t, opts = {}) {
     if (!t || !t.c || t.out || t.burst) return;
     if (opts.preview && A3.state.off) { A3.state.off = false; try { return render(g, t, opts); } finally { A3.state.off = true; } }     // stills are cheap on any phone
     const gone = sunk(t); if (gone > .97) return;
-    if (!A3.ok) { if (!gone) return V3.render(g, t, opts); g.save(); g.globalAlpha *= 1 - gone; try { return V3.render(g, t, opts); } finally { g.restore(); } }
+    if (!A3.ok) return flat(g, t, opts, gone);
     const r = max(4, +t.r || 16), tx = +t.x || 0, ty = +t.y || 0, live = !opts.preview && tops.includes(t), px = opts.px3d || scaleOf(g);
-    const H = live ? heightOf(t) : 0, seen = live ? clamp((t.bbAge ?? time ?? 1) / .05, 0, 1) : 1;               // launched from above: it falls into the picture
+    const H = live ? heightOf(t) : 0, seen = live ? titan()?.seen?.(t, H) ?? clamp((t.bbAge ?? time ?? 1) / .05, 0, 1) : 1;               // launched from above: it falls into the picture
     let j;
     if (live) { if (batchFrame !== frame || batchGen !== A3.state.gen) prepare(px); if (failed) return V3.render(g, t, opts); j = batch.get(t); }
     else {
       const m = F.modelFor(t); if (!m) return V3.render(g, t, opts); const half = opts.half || m.half; shadeOf(t);       // its shadow is made in the same corner of the tile picture, so that has to come first
-      j = F.jobOf(t, { size: sizeFor(r, half, px), inc: opts.inc ?? (opts.preview ? .62 : INC), half, span: opts.span || 0, K: opts.K, maxK: Q.maxK, lean: opts.lean ?? leanOf(+t.tilt || 0, .33), fx: opts.fx || {}, time: opts.time, chip: opts.chip });
+      j = F.jobOf(t, { size: sizeFor(r, half, px), inc: opts.inc ?? (opts.preview ? .62 : INC), half, span: opts.span || 0, K: opts.K, maxK: Q.maxK, lean: opts.lean ?? leanOf(+t.tilt || 0, .33), fx: opts.fx || {}, time: opts.time, chip: opts.chip, state: opts.preview && m.design.upper ? { c: t.c } : undefined });          // in a portrait the giant looks at you
       if (!j || !A3.draw([j], base())) return V3.render(g, t, opts);
     }
     const lean = live ? viewOf(t).lean : 0, under = live ? gone : 0;
     g.save();
     try {
-      castShadow(g, t, tx, ty, r, H, lean, seen * (1 - under));
+      if (!(live && titan()?.shade?.(g, t, H))) castShadow(g, t, tx, ty, r, H, lean, seen * (1 - under));
       if (t.team && live && H < 40 && !under) { g.strokeStyle = hex(t.team, .34 * (1 - H / 40)); g.lineWidth = r * .05; g.beginPath(); g.ellipse(tx, ty + r * .17, r * 1.13, r * 1.07, 0, .35, Math.PI - .35); g.stroke(); }
-      if (j) { g.globalAlpha *= seen; place(g, j, tx, ty - H * RISE, r * bigger(H)); }
+      if (j && !(H > 16 && live && tall.has(t))) { g.globalAlpha *= seen; place(g, j, tx, ty - (live ? riseAt(t, H) : 0), r * (live ? scaleAt(t, H) : 1)); }
     } finally { g.restore(); }
   }
 
@@ -128,7 +142,7 @@
     const side = document.createElement('canvas'); side.width = side.height = size; const g = side.getContext('2d'); g.drawImage(body, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(6,9,16,.9)'; g.fillRect(0, 0, size, size);
     s = { body, side, size, R, px }; stills.set(key, s); if (stills.size > 40) stills.delete(stills.keys().next().value); return s;
   }
-  window.ArenaModels = Object.freeze({ render, spriteOf, shadeOf, heightOf, RISE, profiles: V3.profiles, version: 'v7', viewOf, leanOf, quality: Q, prepareNow(px, extra) { return A3.ok && (batchFrame !== frame || batchGen !== A3.state.gen) ? prepare(px, extra) : false; } });
+  window.ArenaModels = Object.freeze({ render, flat: V3.render, drawTall, riseAt, scaleAt, spriteOf, shadeOf, heightOf, RISE, profiles: V3.profiles, version: 'v7', viewOf, leanOf, quality: Q, prepareNow(px, extra) { return A3.ok && (batchFrame !== frame || batchGen !== A3.state.gen) ? prepare(px, extra) : false; } });
   VisualTop.prototype.drawModel = function () { render(ctx, this); };
   const prevScene = drawScene; drawScene = function () { frame++; inScene = true; A3.state.used = 0; try { govern(); prevScene(); } finally { inScene = false; } };
 
@@ -140,9 +154,9 @@
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return false;
     const b = tables[id], dpr2 = min(2.5, devicePixelRatio || 1), W2 = Math.round(w * dpr2), H2 = Math.round(h * dpr2); if (cv.width !== W2 || cv.height !== H2) { cv.width = W2; cv.height = H2; }
     if (!b.drag) { const rest = (c.spin === 'L' ? -1 : 1) * .55; b.v += (rest - b.v) * (1 - exp(-dt * 1.6)); b.a += b.v * dt; b.inc += (.86 - b.inc) * (1 - exp(-dt * 1.2)); }
-    const g = cv.getContext('2d'); g.setTransform(dpr2, 0, 0, dpr2, 0, 0); g.clearRect(0, 0, w, h); const r = min(h * .465, w * .36), x = w / 2, y = h * .445;
+    const g = cv.getContext('2d'); g.setTransform(dpr2, 0, 0, dpr2, 0, 0); g.clearRect(0, 0, w, h); let r = min(h * .465, w * .36), y = h * .445; const x = w / 2;
     const glow = g.createRadialGradient(x, y + r * .5, r * .2, x, y + r * .5, r * 2.3); glow.addColorStop(0, hex(c.primary, .30)); glow.addColorStop(1, hex(c.primary, 0)); g.fillStyle = glow; g.fillRect(0, 0, w, h);
-    const m = F.modelFor({ c }); if (!m) return false; const half = 1.36, sd = sin(b.inc);
+    const m = F.modelFor({ c }); if (!m) return false; const half = max(1.36, m.half), sd = sin(b.inc); if (half > 1.6) { r *= 1.5 / half; y += r * .16; }
     const sh = shadeOf({ c }); if (sh) { const R = SH * r * 1.04; g.save(); g.translate(x + r * .13, y + r * .44 * sd * 1.3 + r * .05); g.scale(1, cos(b.inc)); g.rotate(b.a); g.globalAlpha = .74; g.drawImage(sh.still, -R, -R, R * 2, R * 2); g.restore(); }
     g.strokeStyle = hex(c.primary, .5); g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y + r * .44 * sd * 1.3, r * 1.14, r * 1.14 * cos(b.inc), 0, 0, TAU); g.stroke();
     const now = performance.now() / 1000, j = F.jobOf({ c, angle: b.a, precession: 0 }, { size: clamp(Math.ceil(r * 2 * half * dpr2 * (dpr2 < 1.5 ? 2 : dpr2 < 2.2 ? 1.4 : 1) / 8) * 8, 64, coarse ? 680 : 768), inc: b.inc, half, span: b.v * dt * .5, maxK: 4, time: now, chip: b.a, fx: {} });

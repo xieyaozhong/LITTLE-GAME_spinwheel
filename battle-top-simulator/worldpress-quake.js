@@ -39,7 +39,7 @@
     const host=document.querySelector('#'+id),c=cfg[id];
     if(!host||!c?.juggernautEngine)return;
     const ability=host.querySelector('.colossus-ability');
-    if(ability)ability.innerHTML='<strong>雙棒限定・天墜三震</strong>巨神先壓低重心並原地躍起，落地後從實際落點依序展開三道震波；每道波前抵達時才會讓敵方陀螺輕微向外彈跳。冷卻期間另有機率發動「逆潮氣旋」，讓陀螺沿逆時針渦流靠近巨神；低轉速與失控姿態會受到更強牽引。<div class="combo-tags"><span>原地起跳</span><span>三連波前</span><span>輕量外彈</span><span>轉速抗性</span></div>';
+    if(ability)ability.innerHTML='<strong>雙棒限定・天墜三震</strong>巨神壓低重心後騰空躍起，在空中追著對手，看準位置砸下來；落地時接連放出三道震波，把來不及躲開的陀螺整顆拋離地面。冷卻期間另有機率發動「逆潮氣旋」，讓陀螺沿逆時針渦流被拉向巨神；轉速越低、姿態越不穩，拉得越緊。<div class="combo-tags"><span>騰空追擊</span><span>落地重壓</span><span>三連震波</span><span>逆潮氣旋</span></div>';
   };
 
   const PreviousTop=Top;
