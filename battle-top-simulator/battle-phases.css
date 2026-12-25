@@ -49,7 +49,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
   body.phase-battle .mv-side.b{grid-column:1;grid-row:2}body.phase-battle .mv-side.r{grid-column:3;grid-row:2}
   body.phase-battle .online-box{grid-column:1;grid-row:3;margin:10px 0 0}
   body.phase-battle .online-box .online-msg{text-align:left;line-height:1.55}
-  body.phase-battle .score{grid-column:3;grid-row:3;flex-wrap:wrap;margin:12px 0 0;font-size:11px}
+  body.phase-battle .score{grid-column:3;grid-row:3;gap:6px;margin:12px 0 0;font-size:0}body.phase-battle .score b{padding:6px 9px;font-size:11px;white-space:nowrap}
   body.phase-battle .btns{position:static;grid-column:3;grid-row:5;flex-wrap:wrap!important;gap:7px;margin:0;padding:0;border:0;background:none;box-shadow:none}
   body.phase-battle .btns>button{flex:1 0 64px;min-height:42px}
 }

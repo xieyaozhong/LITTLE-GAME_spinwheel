@@ -236,7 +236,7 @@
     if (kind === 'twin') jobs.push(() => F7.modelFor({ c: { ...c, combo: 'Split Core・Free Point', shape: 'twinNovaChild', splitTop: false, primary: c.secondary, secondary: c.primary, accent: '#fff6be', metal: '#dcecff' } }, false));
     if (!ticking) { ticking = true; idle(pump); }
   }
-  const prevPanel = renderPanel; renderPanel = function (id) { prevPanel(id); warm(cfg[id]); }; warm(cfg.p1); warm(cfg.p2);
+  const prevPanel = renderPanel; renderPanel = function (id) { prevPanel(id); warm(cfg[id]); const R = window.__relayBattleState, k = R?.enabled && R.reserveKeys?.[id === 'p1' ? 0 : 1]; if (k && metaPresets[k]) warm(metaPresets[k]); }; warm(cfg.p1); warm(cfg.p2);          // in 2 against 2 the second top, too
   let warmed = null; const warmBattle = () => { if (tops.length && tops[0] !== warmed) { warmed = tops[0]; for (const t of tops) warm(t.c); const r = window.__relayBattleState?.reserveKeys; if (r && window.__relayBattleState.enabled) for (const k of r) if (metaPresets[k]) warm(metaPresets[k]); } };
   V5.floor = () => { warmBattle(); if (flat()) o5.floor(); X.floorPass(); }; V5.burst = burst; V5.live = live;
   window.ArenaSkillModels = Object.freeze({ draw: live, bond: old.bond || (() => { }), burst: () => { }, bondKind: old.bondKind || (() => '') });
