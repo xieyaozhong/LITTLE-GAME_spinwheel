@@ -54,7 +54,7 @@
   define('slice', 1.05, F => { F.lathe([[1, 0, Mat.wood('dark')], [1, .07, Mat.wood('dark')], [.95, .09, Mat.wood('primary')], [.5, .095, Mat.wood('secondary')], [0, .095, Mat.wood('secondary')]], 60); }, P => { for (let i = 1; i < 9; i++) P.line(disc(i * .105 + (i % 3) * .008), .012, '#7a4a1e', .75); P.glow(disc(.93), .02, .5); });
 
   /* a real top as an actor: burst pieces, ring-outs, clones */
-  function ghost(t, o) { const c = { ...t.c }, base = { c, angle: 0, precession: 0, index: t.index, morphMode: t.morphMode, spin: t.spin }; return actor({ s: t.r, pal: null, ...o, top: base }); }
+  function ghost(t, o) { const c = { ...t.c }, base = { c, angle: 0, precession: 0, index: t.index, morphMode: t.morphMode, spin: t.spin, ptKit: t.ptKit, ptA: t.ptA, ptB: t.ptB, ptC: t.ptC }; return actor({ s: t.r, pal: null, ...o, top: base }); }
 
   /* ======================================== hits ======================================== */
   // element of each blade: what flies when it lands a heavy blow or rides the rail

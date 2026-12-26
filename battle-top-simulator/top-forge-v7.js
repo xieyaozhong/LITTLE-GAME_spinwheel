@@ -166,7 +166,7 @@
     return {
       model: m, size: o.size || 200, pal: d.tones ? d.tones(o.state || t, m.pal) : m.pal, K, time: st, mirror: c.spin === 'L', lean: o.lean || 0, prec: +t.precession || 0,
       angle: f => ang - span * (1 - f), view: { inc, half, zoom: o.zoom || 1, ox: o.ox || 0, oy: o.oy ?? .42 * sin(inc), persp: o.persp ?? .10 },
-      pose(p, q, f) { if (o.only && !!p.upper !== (o.only === 'upper')) { q.hide = true; return; } if (p.anim === 'chip') q.own = chip; else if (p.anim === 'free') q.own = ang * .22; else d.pose?.(p, q, o.state || t, f, st, ang); }, fx: o.fx || {}
+      pose(p, q, f) { if (o.only && !!p.upper !== (o.only === 'upper')) { q.hide = true; return; } if (p.anim === 'chip') q.own = chip; else if (p.anim === 'free') q.own = ang * .22; else if (p.anim.startsWith('pt')) window.ArenaPartForge?.pose(p, q, t, ang); else d.pose?.(p, q, o.state || t, f, st, ang); }, fx: o.fx || {}
     };
   }
   function tile(t, o = {}, base = 0) {

@@ -16,7 +16,7 @@
     lateWall: 1.31,      // escape speed multiplier after the guard (blades reach further than the old circles did)
     burstEarly: .2,      // burst damage multiplier for a brand new top
     burstLate: .43,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
-    parts: .026,         // share of all lost spin that is let off for every changed part in the battle
+    parts: .042,         // share of all lost spin that is let off for every changed part in the battle
     duo: .965,          // two against two: joint moves hit hard, so all but the giant lose their spin a little more slowly
     burstHitCap: 36,     // most burst damage one contact can do
     hitDrain: .022,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
