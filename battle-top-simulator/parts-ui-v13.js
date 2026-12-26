@@ -73,7 +73,7 @@
   }
   // the line that says what the top is put together from: 鯊魚鱗・3-48 齒輪軸＋重鋼環
   function title(host, c, code) { const el = q('.combo-box strong', host), k = P.read(code); if (!el) return; const s = P.fit({ ...c, pt: code }).combo || '', num = s.match(/\d+\s*-\s*\d+/)?.[0] || ''; el.textContent = `${c.name}・${k?.tip ? `${num} ${P.TIP[k.tip].name}`.trim() : s}${k?.ring ? '＋' + P.RING[k.ring].name : ''}`; }
-  // for the cards of a team of two (relay-team-synergy.js)
+  // for the cards of a team of two (team-ui-v14.js)
   const mini = (id, key) => { const c = conf(id, key); return c && open4(c).length ? `<button type="button" class="pt-mini" data-key="${esc(key)}" aria-haspopup="dialog" ${q(`#${id} .tp-open`)?.disabled ? 'disabled' : ''}>${trio(c, P.now(id, key))}換零件</button>` : ''; };
   // beside the sliders: what the parts add to the blades' own numbers
   function marks(id) { const c = cfg[id], f = P.fit(c); for (const s of ['a', 'd', 's', 'w', 'b']) { const v = q('#' + id + s); if (!v) continue; q('.pt-d', v)?.remove(); const d = f === c ? 0 : f[s] - (+c[s] || 0); if (d) { const m = document.createElement('em'); m.className = 'pt-d'; m.dataset.d = d > 0 ? 'up' : 'down'; m.textContent = `${d > 0 ? '+' : '−'}${abs(d)}`; v.appendChild(m); } } }

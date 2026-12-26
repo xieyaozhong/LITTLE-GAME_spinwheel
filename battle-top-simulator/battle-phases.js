@@ -120,9 +120,9 @@
       const sum = k => list.reduce((s, t) => s + (t.ixStats?.[k] || 0), 0), max = k => list.reduce((m, t) => Math.max(m, t.ixStats?.[k] || 0), 0);
       const names = [...new Set(list.map(t => t.c?.name).filter(Boolean))];
       return {
-        names, c: last?.c || list[0]?.c, stop: last && !last.out && !last.burst ? last.stoppedAt || 0 : 0, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
+        names, c: last?.c || list[0]?.c, mate: list.map(t => t.c).filter(c => c && c.splitPart !== 'β' && c.name !== last?.c?.name).pop() || null, stop: last && !last.out && !last.burst ? last.stoppedAt || 0 : 0, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
         peakBurst: list.some(t => t.burst) ? 100 : Math.round(max('peakBurst')), parts: [...new Map(list.map(t => window.ArenaPartsFx?.row(t.c)).filter(Boolean).map(r => [r.text, r])).values()], clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
-        stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: list.reduce((s, t) => s + (seen.get(t)?.uses || 0), 0) + sum('moves'), breaks: sum('breaks')
+        stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), bond: window.ArenaBonds?.view(team)?.bond.name || '', bonds: sum('bonds'), skills: list.reduce((s, t) => s + (seen.get(t)?.uses || 0), 0) + sum('moves'), breaks: sum('breaks')
       };
     });
     // a photo finish: both ran out of spin, so say by how much the winner outlasted the other
@@ -136,6 +136,7 @@
     glow.addColorStop(0, (c.primary || '#7df') + '55'); glow.addColorStop(1, (c.primary || '#7df') + '00');
     g.fillStyle = glow; g.fillRect(0, 0, 240, 240);
     try { window.ArenaModels?.render(g, { c, x: 120, y: 118, r: 78, angle: -.5, energy: won ? 100 : 40, omega: 0, omega0: 50, tilt: won ? .08 : .3, precession: 1.1, index: 0, ixHitFlash: 0 }, { preview: true }); } catch (_) { }
+    if (side.mate) try { window.ArenaModels?.render(g, { c: side.mate, x: canvas.dataset.side === '1' ? 62 : 178, y: 182, r: 38, angle: .6, energy: 60, omega: 0, omega0: 50, tilt: .12, precession: 2, index: 0, ixHitFlash: 0 }, { preview: true }); } catch (_) { }      // two against two: the other one of the team beside it
     if (!won) { g.fillStyle = 'rgba(5,8,18,.45)'; g.fillRect(0, 0, 240, 240); }
   }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -154,7 +155,8 @@
     const rows = [
       ['結局', s => s.fate], ['剩餘轉速', s => s.energy + '%', s => s.energy], ['爆裂損傷', s => s.peakBurst + '%', s => s.peakBurst, true],
       ['交鋒次數', s => s.clashes, s => s.clashes], ['重擊', s => s.heavy, s => s.heavy], ['最大衝擊', s => s.maxImpact, s => s.maxImpact],
-      ['搶到轉速', s => s.stolen, s => s.stolen], ['衝刺', s => s.lunges, s => s.lunges], ['出招', s => s.skills, s => s.skills], ['破招', s => s.breaks, s => s.breaks]
+      ['搶到轉速', s => s.stolen, s => s.stolen], ['衝刺', s => s.lunges, s => s.lunges], ['出招', s => s.skills, s => s.skills], ['破招', s => s.breaks, s => s.breaks],
+      ...(r.sides.some(s => s.bond) ? [['羈絆', s => s.bond ? `${s.bond} ×${s.bonds}` : '—', s => s.bonds]] : [])
     ];
     screen.querySelector('.result-table').innerHTML = `
       <div class="rt-head"><span class="b">${esc(r.sides[0].names.join('・') || '藍方')}</span><span></span><span class="r">${esc(r.sides[1].names.join('・') || '紅方')}</span></div>

@@ -17,6 +17,7 @@
     burstEarly: .2,      // burst damage multiplier for a brand new top
     burstLate: .43,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
     parts: .026,         // share of all lost spin that is let off for every changed part in the battle
+    duo: .965,          // two against two: joint moves hit hard, so all but the giant lose their spin a little more slowly
     burstHitCap: 36,     // most burst damage one contact can do
     hitDrain: .022,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
     hitDrainCap: 3.8,    // at most this much spin per hit
@@ -36,7 +37,7 @@
       mail: .956, omniObserver: .976, tyranno: .979, rod: .993, shark: 1.000, meteor: 1.000,
       dragoon: .996, dran: 1.027, wolf: 1.066, pegasus: 1.115, phoenix: 1.150, twinNova: 1.200,
       breaker: 1.230, twinNovaChild: 1.400,
-      worldpressColossus: .660                                             // stands alone against two
+      worldpressColossus: .785                                             // stands alone against two
     },
     plate: { worldpressColossus: .70 },                                    // share of the burst damage from hits that counts (two rivals wear at it, one after the other)
     fury: .66,                                                             // a furious giant (titan-v11.js) holds on to its spin
@@ -63,7 +64,7 @@
   const trimOf = c => { const v = TUNE.trim[c?.shape]; if (v) return v; if (c?.shape !== 'balanced') return 1; const o = c.ptRaw || c, m = (o.a + o.d + o.s + o.w + o.b) / 5; return .845 + .045 * smooth((m - 72) / 8) + .13 * smooth((m - 80) / 10) + .05 * smooth((m - 90) / 10); };
   const siege = () => tops.some(o => o.c?.juggernautEngine);
   // changed parts bring more friction and harder blows into a battle: both sides lose their spin a little slower for every one of them, so it does not end sooner
-  const eased = t => { let n = 0; for (const o of tops) n += o.ptN || 0; return n && !t.c?.juggernautEngine ? 1 - TUNE.parts * Math.min(n, 8) : 1; };       // the giant has nothing to change, and is not let off anything
+  const eased = t => { let n = 0; for (const o of tops) n += o.ptN || 0; return t.c?.juggernautEngine ? 1 : (n ? 1 - TUNE.parts * Math.min(n, 8) : 1) * (window.ArenaBonds?.state.on ? TUNE.duo : 1); };       // the giant has nothing to change, and is not let off anything
   const settle = (t, w0) => {
     const w1 = t.omega || 0; if (w1 === w0 || !(w0 * w1 > 0)) return;
     const lost = Math.abs(w1) < Math.abs(w0);

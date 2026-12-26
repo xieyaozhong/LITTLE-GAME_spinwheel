@@ -1,16 +1,14 @@
-/* Relay Battle Mode V2: 2v2 sequential launch, double-slot exclusives, one-special limit, and ordinary inheritance */
+/* Relay Battle Mode V3 — two against two, one after the other: any two tops make a team (also twice the same one, or one's own
+   design), a double-slot top is a team by itself. Whoever falls leaves the next one something of its strength (傳承, by its type).
+   The picking cards are in team-ui-v14.js, the joint moves of special pairs in bonds-v14.js. */
 (() => {
-  const SPECIAL_FLAGS=[
-    'splitTop','skyPouncer','phaseCloak','charmEngine','rageEngine','adaptiveMorph',
-    'omniObserver','taijiWheel','taijiMystic','sevenSword','timeStopEngine',
-    'juggernautEngine','relayDoubleSlot'
-  ];
   const typeLabels={attack:'猛攻傳承',defense:'城壁傳承',stamina:'旋能傳承',balance:'調律傳承'};
   const state={
     enabled:false,
     active:[0,0],
     lineups:[[],[]],
     reserveKeys:['',''],
+    reserveCfg:[null,null],      // numbers of a second top one has designed oneself
     inheritance:[null,null],
     legStartedAt:0,
     replacing:false
@@ -19,8 +17,6 @@
   const $q=selector=>document.querySelector(selector);
   const cloneConfig=(c,preset)=>({...c,preset:preset??c?.preset});
   const teamOf=top=>top?.teamIndex??(top?.index?1:0);
-  const isSpecial=c=>!!c&&(c.tier==='SPECIAL'||String(c.label||'').includes('[SPECIAL]')||SPECIAL_FLAGS.some(flag=>!!c[flag]));
-  const isOrdinary=c=>!!c&&!isSpecial(c);
   const isDoubleSlot=c=>!!c?.relayDoubleSlot;
   const activeTop=top=>!!top&&!top.out&&!top.burst&&!top.skyStaminaDefeated&&!top.skyEnergyDepletedLatch&&!((top.energy||0)<=0&&mag(top.vx||0,top.vy||0)<24);
   const teamMembers=team=>tops.filter(top=>teamOf(top)===team);
@@ -29,16 +25,14 @@
     const spinRatio=clamp(Math.abs(top.omega||top.spin||0)/Math.max(1,Math.abs(top.omega0||30)),0,1);
     return sum+(top.hudWeight||1)*(clamp(top.energy||0,0,100)+spinRatio*18);
   },0);
-  const presetEntries=()=>Object.entries(metaPresets).filter(([key])=>key!=='custom');
-  const ordinaryFallback=(avoid='')=>{
-    const hit=presetEntries().find(([key,c])=>key!==avoid&&isOrdinary(c)&&!c.relayOnly&&!c.relayDoubleSlot);
-    return hit?.[0]||presetEntries().find(([,c])=>!c.relayOnly&&!c.relayDoubleSlot)?.[0]||'custom';
-  };
+  const mayFollow=key=>!!metaPresets[key]&&!metaPresets[key].relayOnly&&!metaPresets[key].relayDoubleSlot;
+  const reserveFallback=(avoid='')=>['whaleT1','silver','wizard'].find(key=>key!==avoid&&mayFollow(key))||'custom';
   const configFromKey=key=>cloneConfig(metaPresets[key]||metaPresets.custom,key);
   const leadConfig=team=>team===0?cfg.p1:cfg.p2;
+  const reserveConfig=team=>{const key=state.reserveKeys[team],own=key==='custom'&&state.reserveCfg[team];return own?cloneConfig(own,'custom'):configFromKey(key)};
 
   function inheritanceFrom(fallen){
-    if(!isOrdinary(fallen))return null;
+    if(!fallen||isDoubleSlot(fallen))return null;
     const type=['attack','defense','stamina','balance'].includes(fallen.type)?fallen.type:'balance';
     if(type==='attack')return {type,label:typeLabels[type],detail:'攻擊 +8・發射初速 +10%'};
     if(type==='defense')return {type,label:typeLabels[type],detail:'防禦 +9・爆裂抗性 +7'};
@@ -83,35 +77,13 @@
     wave(top.x,top.y,top.c.primary||'#74dcff',66);
   }
 
-  function enforceSpecialLimit(team,changed='reserve'){
-    if(!state.enabled)return true;
-    const lead=leadConfig(team);
-    if(isDoubleSlot(lead))return true;
-    let reserve=configFromKey(state.reserveKeys[team]);
-    if(reserve.relayDoubleSlot||reserve.relayOnly){
-      const fallback=ordinaryFallback(lead.preset);
-      state.reserveKeys[team]=fallback;
-      reserve=configFromKey(fallback);
-      if(changed==='reserve')addLog(`雙打限定陀螺只能作為占用雙棒的先鋒，後援已改為 ${reserve.name}。`);
-    }
-    if(!(isSpecial(lead)&&isSpecial(reserve)))return true;
-    const fallback=ordinaryFallback(lead.preset);
-    state.reserveKeys[team]=fallback;
-    const select=$q(`#relayReserve${team}`);
-    if(select)select.value=fallback;
-    renderRelayStatus(`第 ${team+1} 隊已選擇特殊先鋒，後援自動改為普通陀螺。`,'warn');
-    if(changed==='reserve')addLog(`雙打限制：每隊最多一顆特殊陀螺，後援已改為 ${metaPresets[fallback]?.name||fallback}。`);
-    return false;
-  }
-
+  /* the second top is always one that may follow another */
+  function tidyReserve(team){if(!mayFollow(state.reserveKeys[team]))state.reserveKeys[team]=reserveFallback(leadConfig(team)?.preset)}
   function validLineups(){
     for(let team=0;team<2;team++){
       const lead=leadConfig(team);
       if(lead?.relayOnly&&!state.enabled)return false;
-      if(isDoubleSlot(lead))continue;
-      const reserve=configFromKey(state.reserveKeys[team]);
-      if(reserve.relayDoubleSlot||reserve.relayOnly)return false;
-      if([lead,reserve].filter(isSpecial).length>1)return false;
+      if(!isDoubleSlot(lead)&&!mayFollow(state.reserveKeys[team]))return false;
     }
     return true;
   }
@@ -127,48 +99,6 @@
     });
   }
 
-  function optionHtml(team){
-    const lead=leadConfig(team);
-    return presetEntries().map(([key,c])=>{
-      const relayExclusive=!!c.relayOnly||!!c.relayDoubleSlot;
-      const blocked=relayExclusive||(isSpecial(lead)&&isSpecial(c));
-      const mark=relayExclusive?'Ⅱ ':isSpecial(c)?'★ ':'○ ';
-      return `<option value="${key}" ${key===state.reserveKeys[team]?'selected':''} ${blocked?'disabled':''}>${mark}${c.name||c.label}</option>`;
-    }).join('');
-  }
-
-  function reserveSummary(team){
-    const c=configFromKey(state.reserveKeys[team]);
-    return `${isSpecial(c)?'特殊':'普通'}・${c.type==='attack'?'攻擊':c.type==='defense'?'防禦':c.type==='stamina'?'耐力':'平衡'}型`;
-  }
-
-  function renderReserve(team){
-    const id=team===0?'p1':'p2',host=$q('#'+id);
-    if(!host)return;
-    let box=host.querySelector('.relay-reserve-box');
-    if(!box){box=document.createElement('div');box.className='combo-box relay-reserve-box';host.appendChild(box)}
-    box.style.display=state.enabled?'block':'none';
-    box.classList.toggle('relay-double-slot-occupied',state.enabled&&isDoubleSlot(leadConfig(team)));
-    if(!state.enabled)return;
-
-    const lead=leadConfig(team);
-    if(isDoubleSlot(lead)){
-      box.innerHTML=`<strong>第 2 棒・已占用</strong><div class="relay-double-slot-card"><b>${lead.name}</b><span>單顆陀螺同時占用兩個棒次</span><small>沒有後援・沒有退場傳承・落敗即整隊落敗</small></div>`;
-      return;
-    }
-
-    box.innerHTML=`<strong>後援陀螺・第 2 棒</strong><select id="relayReserve${team}" class="relay-reserve-select">${optionHtml(team)}</select><div class="relay-reserve-meta">${reserveSummary(team)}｜普通先鋒倒下後可留下傳承增益</div>`;
-    const select=box.querySelector('select');
-    select.disabled=!!running;
-    select.onchange=()=>{
-      state.reserveKeys[team]=select.value;
-      enforceSpecialLimit(team,'reserve');
-      renderReserve(team);
-      renderRelayStatus();
-    };
-  }
-
-  function renderAllReserve(){renderReserve(0);renderReserve(1)}
   function singleModeBlocked(){return [cfg.p1,cfg.p2].some(c=>c?.relayOnly)}
 
   function renderRelayStatus(message='',kind=''){
@@ -187,14 +117,13 @@
     if(message)host.innerHTML=message;
     else if(doubleTeams.length){
       const names=doubleTeams.map(team=>`${team===0?'藍隊':'紅隊'} ${leadConfig(team).name}`).join('、');
-      host.innerHTML=`<b>雙棒占用：</b>${names} 以單顆陀螺占用第 1 棒與第 2 棒；落敗即整隊落敗。<br><span>對手仍可使用正常先鋒與後援車輪戰。</span>`;
-    }else host.innerHTML='<b>車輪戰規則：</b>勝方留場，敗方換上後援。每隊最多一顆特殊陀螺。<br><span>猛攻：攻擊＋初速｜城壁：防禦＋抗爆｜旋能：耐力＋自轉｜調律：四項均衡提升</span>';
+      host.innerHTML=`<b>雙棒占用：</b>${names} 一顆就是一整隊，倒下就輸；另一隊照樣可以派兩顆。`;
+    }else host.innerHTML='<b>兩顆自由搭配：</b>勝方留場，敗方換上第 2 棒，並繼承倒下那顆的力量。特殊組合還有「羈絆」，兩顆會一起使出合體招。';
     const start=$q('#start');if(start&&!running)start.disabled=!valid;
   }
 
   function setSetupLocked(locked){
     const mode=$q('#relayBattleMode');if(mode)mode.disabled=!!locked;
-    document.querySelectorAll('.relay-reserve-select').forEach(select=>select.disabled=!!locked);
   }
 
   function insertModeUI(){
@@ -206,11 +135,12 @@
     btns.insertAdjacentElement('beforebegin',box);
     $q('#relayBattleMode').onchange=e=>{
       state.enabled=e.target.value==='relay';
-      if(state.enabled){enforceSpecialLimit(0,'mode');enforceSpecialLimit(1,'mode')}
+      tidyReserve(0);tidyReserve(1);
       renderPanel('p1');renderPanel('p2');
       syncLeadOptions('p1');syncLeadOptions('p2');
-      renderAllReserve();renderRelayStatus();
+      renderRelayStatus();
       const start=$q('#start');if(start)start.textContent=state.enabled?'開始車輪戰':'開始戰鬥';
+      window.dispatchEvent(new CustomEvent('arena-relay-mode',{detail:{on:state.enabled}}));
     };
   }
 
@@ -255,7 +185,7 @@
     state.active[team]++;state.inheritance[team]=buff;
     const newcomer=spawnRelayTop(team,buff);
     const teamName=team===0?'藍隊':'紅隊';
-    const inheritanceText=buff?`，繼承「${buff.label}」：${buff.detail}`:'；特殊先鋒不產生傳承增益';
+    const inheritanceText=buff?`，繼承「${buff.label}」：${buff.detail}`:'';
     addLog(`${teamName}先鋒因「${reason}」退場，後援 ${newcomer.c.name} 發射入場${inheritanceText}！`);
     const nameNode=$q(team===0?'#n1':'#n2');if(nameNode)nameNode.textContent=`${newcomer.c.name}・第 2 棒`;
     over.classList.remove('hide');
@@ -290,30 +220,28 @@
   renderPanel=function(id){
     previousRenderPanel(id);
     const team=id==='p1'?0:1;
-    if(state.enabled)enforceSpecialLimit(team,'lead');
-    syncLeadOptions(id);renderReserve(team);renderRelayStatus();
+    tidyReserve(team);syncLeadOptions(id);renderRelayStatus();
   };
 
   insertModeUI();
-  state.reserveKeys[0]=ordinaryFallback(cfg.p1?.preset);
-  state.reserveKeys[1]=ordinaryFallback(cfg.p2?.preset);
-  renderAllReserve();syncLeadOptions('p1');syncLeadOptions('p2');
+  state.reserveKeys[0]='whaleT1';state.reserveKeys[1]='silver';tidyReserve(0);tidyReserve(1);
+  syncLeadOptions('p1');syncLeadOptions('p2');
 
   const previousStart=$q('#start').onclick;
   $q('#start').onclick=()=>{
     if(!state.enabled){
-      state.lineups=[[],[]];state.active=[0,0];
+      state.lineups=[[],[]];state.active=[0,0];window.ArenaBonds?.off();
       if(singleModeBlocked()){renderRelayStatus('雙打限定陀螺無法在單打模式發射。','error');return}
       return previousStart?.();
     }
-    enforceSpecialLimit(0,'start');enforceSpecialLimit(1,'start');
-    if(!validLineups()){renderRelayStatus('每隊最多只能選擇一顆特殊陀螺；雙棒限定陀螺只能占用整隊兩個棒次。','error');return}
+    tidyReserve(0);tidyReserve(1);
+    if(!validLineups()){renderRelayStatus('這個隊伍還沒有選好第 2 棒。','error');return}
     const leads=[cloneConfig(cfg.p1,cfg.p1.preset),cloneConfig(cfg.p2,cfg.p2.preset)];
     state.lineups=[
-      isDoubleSlot(leads[0])?[leads[0]]:[leads[0],configFromKey(state.reserveKeys[0])],
-      isDoubleSlot(leads[1])?[leads[1]]:[leads[1],configFromKey(state.reserveKeys[1])]
+      isDoubleSlot(leads[0])?[leads[0]]:[leads[0],reserveConfig(0)],
+      isDoubleSlot(leads[1])?[leads[1]]:[leads[1],reserveConfig(1)]
     ];
-    state.active=[0,0];state.inheritance=[null,null];state.legStartedAt=0;state.replacing=false;
+    state.active=[0,0];state.inheritance=[null,null];state.legStartedAt=0;state.replacing=false;window.ArenaBonds?.begin(state.lineups);
     tops=[new Top(0,state.lineups[0][0]),new Top(1,state.lineups[1][0])];
     tops[0].teamIndex=0;tops[1].teamIndex=1;tops[0].relayOrder=0;tops[1].relayOrder=0;
     time=0;accumulator=0;running=true;paused=false;particles=[];waves=[];shake=0;flash=0;
@@ -329,7 +257,7 @@
 
   const previousReset=$q('#reset').onclick;
   $q('#reset').onclick=()=>{
-    state.active=[0,0];state.lineups=[[],[]];state.inheritance=[null,null];state.legStartedAt=0;state.replacing=false;
+    state.active=[0,0];state.lineups=[[],[]];state.inheritance=[null,null];state.legStartedAt=0;state.replacing=false;window.ArenaBonds?.off();
     previousReset?.();setSetupLocked(false);renderRelayStatus();
     const start=$q('#start');if(start)start.textContent=state.enabled?'開始車輪戰':'開始戰鬥';
   };
@@ -387,6 +315,6 @@
   `;
   document.head.appendChild(style);
   window.__relayBattleState=state;
-  window.__relayBattleAPI={isSpecial,isDoubleSlot,renderAllReserve,renderRelayStatus};
-  document.documentElement.dataset.relayBattleMode='v2';
+  window.__relayBattleAPI={isDoubleSlot,mayFollow,reserveConfig,renderRelayStatus};
+  document.documentElement.dataset.relayBattleMode='v3';
 })();

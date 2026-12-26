@@ -3,6 +3,8 @@
    it special, with filters for the new ones and for each type. Tapping a card sets the ordinary 競技預設 list and lets it
    tell everybody, so rooms, relay teams and saved choices work exactly as with the list itself.
    The pictures are one file, tops-atlas-v10.webp: this game's own models, drawn once by ArenaTopPicker.atlas().
+   A team of two (team-ui-v14.js) opens the same sheet for one of its places: open(null, from, {keys, value, title, note, mark(key), pick(key)});
+   `mark` tells which tops have a bond with the partner: they come first and have a filter of their own.
    Interface only. */
 (() => {
   const KEYS = ['polarMagnet', 'silkMatron', 'ricochetArmadillo', 'burrowDrill', 'amberScorpion', 'lotusBloom', 'thunderDrum', 'corsairHelm', 'moonGate', 'fortuneWheel', 'shark', 'wizard', 'aero', 'dran', 'cobalt', 'silver', 'meteor', 'phoenixT1', 'tyrannoT1', 'knightT1', 'whaleT1', 'golemT1', 'rodBreaker', 'woodenSage', 'twinNova', 'skyPouncer', 'mirageChameleon', 'enchantressSiren', 'bloodrageBerserker', 'omniObserver', 'taijiMysticWheel', 'sevenfoldSwordSovereign', 'chronoClockEmperor', 'worldpressColossus', 'custom'];
@@ -30,23 +32,26 @@
 .tp-card[aria-current=true]{border-color:#5fd4ff;box-shadow:inset 0 0 0 1px #5fd4ff}
 .tp-card:focus-visible,.tp-chips button:focus-visible,.tp-close:focus-visible,.tp-open:focus-visible{outline:3px solid #ffd277;outline-offset:2px}
 .tp-card[disabled]{opacity:.35;cursor:default}
+.tp-card.bonded{border-color:color-mix(in srgb,var(--b) 62%,transparent);box-shadow:inset 0 -26px 26px -22px var(--b)}.tp-card.bonded small{color:var(--b);font-weight:900}
+.tp-card i.l{position:absolute;right:6px;top:6px;display:flex;align-items:center;gap:3px;padding:2px 7px 2px 5px;border-radius:99px;background:var(--b);color:#0a0f1c;font-size:10.5px;font-style:normal;font-weight:900}.tp-card i.l::before{content:"";width:13px;height:8px;background:radial-gradient(circle at 4px 4px,transparent 2px,#0a0f1c 2.2px 3.8px,transparent 4px),radial-gradient(circle at 9px 4px,transparent 2px,#0a0f1c 2.2px 3.8px,transparent 4px)}
+.tp-card i.l~i.n{top:30px}
 @media(min-width:700px){.tp-sheet{align-items:center}.tp-box{max-height:86vh;border-radius:22px;border-bottom:1px solid #ffffff1f}.tp-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:11px;padding:4px 18px 20px}.tp-card b{font-size:15px}.tp-card small{font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){.tp-box{animation:none}}`; document.head.appendChild(css);
 
   let sheet = null, target = null, opener = null, filter = 'all', held = '';
   const special = c => { const M = window.ArenaMoves; return M?.TRAITS?.[c.shape]?.name || M?.M?.[M.setOf?.(c)?.big]?.name || c.combo || ''; };
   function cards() {
-    const now = target?.value; return [...(target?.options || [])].map(o => ({ o, c: metaPresets[o.value] })).filter(({ o, c }) => c && !o.hidden && (filter === 'all' || (filter === 'new' ? isNew(c) : c.type === filter && o.value !== 'custom'))).sort((a, b) => (isNew(b.c) - isNew(a.c)) || (KEYS.indexOf(a.o.value) - KEYS.indexOf(b.o.value)))
-      .map(({ o, c }) => `<button type="button" class="tp-card" data-key="${esc(o.value)}" style="--c:${esc(c.primary)}" ${o.disabled ? 'disabled' : ''} ${o.value === now ? 'aria-current="true"' : ''}>${isNew(c) ? '<i class="n">新</i>' : ''}<span class="tp-pic" style="${picture(o.value)}"></span><b>${esc(c.name)}</b><small>${esc(o.value === 'custom' ? '自由調整能力' : `${TYPES[c.type] || ''}・${special(c)}`)}</small></button>`).join('');
+    const now = target?.value, bond = o => target.opts?.mark?.(o.value) || null; return [...(target?.options || [])].map(o => ({ o, c: metaPresets[o.value], b: bond(o) })).filter(({ o, c, b }) => c && !o.hidden && (filter === 'all' || filter === 'bond' && b || (filter === 'new' ? isNew(c) : c.type === filter && o.value !== 'custom'))).sort((a, b) => (!!b.b - !!a.b) || (isNew(b.c) - isNew(a.c)) || (KEYS.indexOf(a.o.value) - KEYS.indexOf(b.o.value)))
+      .map(({ o, c, b }) => `<button type="button" class="tp-card${b ? ' bonded' : ''}" data-key="${esc(o.value)}" style="--c:${esc(c.primary)}${b ? `;--b:${esc(b.css)}` : ''}" ${o.disabled ? 'disabled' : ''} ${o.value === now ? 'aria-current="true"' : ''}>${b ? '<i class="l">羈絆</i>' : ''}${isNew(c) ? '<i class="n">新</i>' : ''}<span class="tp-pic" style="${picture(o.value)}"></span><b>${esc(c.name)}</b><small>${esc(b ? b.name : o.value === 'custom' ? '自由調整能力' : c.relayDoubleSlot ? '一顆佔兩棒' : `${TYPES[c.type] || ''}・${special(c)}`)}</small></button>`).join('');
   }
   function fill() { sheet.querySelector('.tp-grid').innerHTML = cards(); sheet.querySelectorAll('.tp-chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter))); }
-  function open(select, from) {
-    if (!select || select.disabled || sheet) return; target = select; opener = from; filter = 'all'; sheet = document.createElement('div'); sheet.className = 'tp-sheet';
-    sheet.innerHTML = `<div class="tp-box" role="dialog" aria-modal="true" aria-label="選陀螺"><div class="tp-head"><h2>選陀螺</h2><small>${select.options.length - 1} 顆</small><button type="button" class="tp-close" aria-label="關閉">✕</button></div><div class="tp-chips">${FILTERS.map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join('')}</div><div class="tp-grid"></div></div>`;
-    document.body.appendChild(sheet); held = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; fill(); const cur = sheet.querySelector('[aria-current]'); if (cur) { cur.scrollIntoView({ block: 'center' }); cur.focus({ preventScroll: true }); } else sheet.querySelector('.tp-close').focus();
+  function open(select, from, opts) {
+    if (opts) select = { options: opts.keys.map(value => ({ value })), value: opts.value, opts }; if (!select || select.disabled || sheet) return; target = select; opener = from; filter = 'all'; sheet = document.createElement('div'); sheet.className = 'tp-sheet';
+    sheet.innerHTML = `<div class="tp-box" role="dialog" aria-modal="true" aria-label="${esc(opts?.title || '選陀螺')}"><div class="tp-head"><h2>${esc(opts?.title || '選陀螺')}</h2><small>${esc(opts?.note || `${select.options.length - 1} 顆`)}</small><button type="button" class="tp-close" aria-label="關閉">✕</button></div><div class="tp-chips">${(opts?.mark && opts.keys.some(k => opts.mark(k)) ? [FILTERS[0], ['bond', '有羈絆'], ...FILTERS.slice(1)] : FILTERS).map(([k, n]) => `<button type="button" data-f="${k}">${n}</button>`).join('')}</div><div class="tp-grid"></div></div>`;
+    document.body.appendChild(sheet); held = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; fill(); const cur = sheet.querySelector('[aria-current]'); if (cur && !(opts?.mark && !cur.classList.contains('bonded'))) { cur.scrollIntoView({ block: 'center' }); cur.focus({ preventScroll: true }); } else sheet.querySelector('.tp-close').focus();
   }
   function close() { if (!sheet) return; sheet.remove(); sheet = null; document.documentElement.style.overflow = held; const id = opener?.closest('#p1,#p2')?.id; (opener?.isConnected ? opener : id && document.querySelector(`#${id} .tp-open`))?.focus?.({ preventScroll: true }); opener = target = null; }
-  function choose(key) { const s = target, id = s?.closest('#p1,#p2')?.id; close(); if (!s || s.disabled) return; s.value = key; s.dispatchEvent(new Event('change', { bubbles: true })); if (id) document.querySelector(`#${id} .tp-open`)?.focus?.({ preventScroll: true }); }
+  function choose(key) { const s = target; if (s?.opts) { close(); return void s.opts.pick(key); } const id = s?.closest('#p1,#p2')?.id; close(); if (!s || s.disabled) return; s.value = key; s.dispatchEvent(new Event('change', { bubbles: true })); if (id) document.querySelector(`#${id} .tp-open`)?.focus?.({ preventScroll: true }); }
   document.addEventListener('click', e => {
     const b = e.target.closest?.('.tp-open'); if (b) { e.preventDefault(); return open(b.closest('#p1,#p2')?.querySelector('select[data-k=preset]'), b); } if (!sheet) return;
     if (e.target === sheet || e.target.closest('.tp-close')) return close(); const f = e.target.closest('.tp-chips button'); if (f) { filter = f.dataset.f; fill(); sheet.querySelector('.tp-grid').scrollTop = 0; return; } const c = e.target.closest('.tp-card'); if (c && !c.disabled) choose(c.dataset.key);
@@ -68,5 +73,5 @@
     const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = COLS * size; cv.height = ROWS * size; for (const [i, k] of KEYS.entries()) { const c = { ...metaPresets[k], preset: k }, r = window.ArenaForge.tile({ c, angle: .35, precession: 0, energy: 100 }, { size: size * 2, inc: .62, fine: true, time: 1.3, chip: .2, state: { c, energy: 100 } }); if (r) { g.imageSmoothingQuality = 'high'; g.drawImage(r.canvas, r.sx, r.sy, r.s, r.s, (i % COLS) * size, Math.floor(i / COLS) * size, size, size); } await new Promise(q => setTimeout(q, 0)); } return cv;
   }
   const later = window.requestIdleCallback || (f => setTimeout(f, 2500)); addEventListener('load', () => setTimeout(() => later(() => { new Image().src = SRC; }), 1500));           // there for the first tap, and for playing offline
-  window.ArenaTopPicker = { open, close, atlas, picture, keys: KEYS, get isOpen() { return !!sheet; } };
+  window.ArenaTopPicker = { open, close, atlas, picture, special, TYPES, SRC, COLS, ROWS, keys: KEYS, get isOpen() { return !!sheet; } };
 })();

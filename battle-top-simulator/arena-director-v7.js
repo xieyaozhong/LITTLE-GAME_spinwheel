@@ -34,10 +34,10 @@
   function jolt(dt) { const n = Math.ceil(dt / .004) || 0, h = dt / max(1, n); J.t += dt; for (let i = 0; i < n; i++) for (const [k, w, d] of [['x', 46, .30], ['y', 46, .30], ['r', 38, .26], ['z', 27, .5]]) { const v = 'v' + k; J[v] += (-w * w * J[k] - 2 * d * w * J[v]) * h; J[k] += J[v] * h; } }
   let endAt = 0, wasRunning = false;
   function aim(dt, now) {
-    let tx = W / 2, ty = H / 2, tz = 1; const half = W / 2, live = tops.filter(alive);
+    let tx = W / 2, ty = H / 2, tz = 1; const half = W / 2, guest = window.ArenaBonds?.state.run, live = guest && guest.ph !== 'out' ? [...tops.filter(alive), guest.g] : tops.filter(alive);      // a partner that has jumped in belongs in the picture
     if (running && !wasRunning) { C.x = tx; C.y = ty; C.z = 1; C.vx = C.vy = C.vz = C.dip = 0; focus.until = exit.until = 0; endAt = 0; } if (!running && wasRunning) endAt = now; wasRunning = running;
     if (mode === 'follow' && live.length && (running || now - endAt < 1700)) {
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const seen = now < focus.until ? live.filter(t => t === focus.a || t === focus.b) : live;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const seen = now < focus.until ? live.filter(t => t === focus.a || t === focus.b || t.bdGuest) : live;
       for (const t of seen.length ? seen : live) { const m = t.r * 1.9 + 10, lx = clamp((t.vx || 0) * .14, -40, 40), ly = clamp((t.vy || 0) * .14, -40, 40); x0 = min(x0, t.x - m, t.x + lx - m); x1 = max(x1, t.x + m, t.x + lx + m); y0 = min(y0, t.y - m - (t.skyJumpHeight || 0) * 26, t.y + ly - m); y1 = max(y1, t.y + m, t.y + ly + m); }
       const need = max(x1 - x0, y1 - y0) / 2, top = now < focus.until ? focus.z : NEAR; tz = clamp(half * .97 / max(need, 1), 1, !running ? min(top, 1.8) : top); tx = (x0 + x1) / 2; ty = (y0 + y1) / 2;
       if (time < .4) tz = 1 + (tz - 1) * clamp((time - .02) / .15, 0, 1);                    // open wide and come down together with the tops

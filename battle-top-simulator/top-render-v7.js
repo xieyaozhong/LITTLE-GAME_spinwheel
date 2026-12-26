@@ -81,12 +81,13 @@
   }
 
   /* ---------- one batch per frame ---------- */
+  const guests = () => window.ArenaGuests || [], onStage = t => tops.includes(t) || guests().includes(t);      // a partner that jumps in for a joint move (bonds-v14.js) is drawn like any other top
   let frame = 0, batchFrame = -1, batchGen = -1, inScene = false, failed = false; const batch = new Map(), tall = new Map(), base = () => inScene && batchFrame === frame ? A3.state.used : 0;   // where free room starts in the tile picture
   const scaleOf = g => { const m = g.getTransform ? g.getTransform() : { a: 1, b: 0 }; return hypot(m.a, m.b); };
   const sizeFor = (r, half, px) => { const s = Math.ceil(r * 2 * half * px * Q.ss / 8) * 8; return clamp(s, 48, 768); };
   function prepare(px, extra) {                                                // extra: the props of this frame, drawn in the same go
     batch.clear(); tall.clear(); batchFrame = frame; const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()), jobs = [];
-    for (const t of tops) {
+    for (const t of guests().length ? [...tops, ...guests()] : tops) {
       if (!t || !t.c || t.out || t.burst) continue; const v = viewOf(t); advance(t, v, now); if (v.holo > .98) continue;
       const m = F.modelFor(t, false); if (!m) continue; shadeOf(t); const up = (1 + .16 * u(t.skyJumpHeight || 0)) * scaleAt(t, heightOf(t)), o = { size: sizeFor((+t.r || 16) * up, m.half, px), inc: INC, fine: false, span: v.span, maxK: v.danger?.apart ? min(3, Q.maxK) : Q.maxK, lean: v.lean, fx: fxOf(t, v), state: v.state }, two = m.design.upper;
       const j = F.jobOf(t, two ? { ...o, only: 'lower', half: SH, size: clamp(Math.ceil(o.size * SH / m.half / 8) * 8, 48, 768) } : o); if (two && j) { const h2 = m.half * 1.2, k = F.jobOf(t, { ...o, only: 'upper', K: 1, half: h2, size: clamp(Math.ceil(o.size * 1.2 / 8) * 8, 48, 768) }); if (k) { jobs.push(k); tall.set(t, k); } }
@@ -99,13 +100,13 @@
   }
   /* the upper half of a giant: called once all the tops are drawn */
   function drawTall(g) {
-    if (batchFrame !== frame || !tall.size) return; for (const [t, j] of tall) { if (!tops.includes(t)) continue; const H = heightOf(t), o = window.ArenaImpact?.offset?.(t) || [0, 0], a = titan()?.seen?.(t, H) ?? 1, low = H > 16 && batch.get(t); if (a <= .01) continue; g.save(); g.globalAlpha *= a; if (low) place(g, low, t.x + o[0], t.y + o[1] - riseAt(t, H), (+t.r || 16) * scaleAt(t, H)); place(g, j, t.x + o[0], t.y + o[1] - riseAt(t, H), (+t.r || 16) * scaleAt(t, H)); g.restore(); }
+    if (batchFrame !== frame || !tall.size) return; for (const [t, j] of tall) { if (!onStage(t)) continue; const H = heightOf(t), o = window.ArenaImpact?.offset?.(t) || [0, 0], a = titan()?.seen?.(t, H) ?? 1, low = H > 16 && batch.get(t); if (a <= .01) continue; g.save(); g.globalAlpha *= a; if (low) place(g, low, t.x + o[0], t.y + o[1] - riseAt(t, H), (+t.r || 16) * scaleAt(t, H)); place(g, j, t.x + o[0], t.y + o[1] - riseAt(t, H), (+t.r || 16) * scaleAt(t, H)); g.restore(); }
   }
   function place(g, j, x, y, r) { const h = j.view.half * r; g.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, x - h, y - h, h * 2, h * 2); }
 
   /* the flat models know nothing of heights: here they are lifted, too. A giant in the air is left to titan-fx-v11.js, which draws it over everything else */
   function flat(g, t, opts, gone) {
-    const live = !opts.preview && tops.includes(t), H = live ? heightOf(t) : 0; if (H < .8 && !gone) return V3.render(g, t, opts);
+    const live = !opts.preview && onStage(t), H = live ? heightOf(t) : 0; if (H < .8 && !gone) return V3.render(g, t, opts);
     const r = max(4, +t.r || 16), k = scaleAt(t, H); if (H >= .8 && !titan()?.shade?.(g, t, H)) { g.fillStyle = `rgba(1,3,9,${.5 / (1 + H / 60)})`; g.beginPath(); g.ellipse(t.x + H * LX, t.y + H * LY, r * k, r * k * .94, 0, 0, TAU); g.fill(); }
     if (H > 16 && t.c.juggernautEngine) return; g.save(); g.globalAlpha *= 1 - gone; g.translate(t.x, t.y - riseAt(t, H)); g.scale(k, k); g.translate(-t.x, -t.y); try { return V3.render(g, t, opts); } finally { g.restore(); }
   }
@@ -115,7 +116,7 @@
     if (opts.preview && A3.state.off) { A3.state.off = false; try { return render(g, t, opts); } finally { A3.state.off = true; } }     // stills are cheap on any phone
     const gone = sunk(t); if (gone > .97) return;
     if (!A3.ok) return flat(g, t, opts, gone);
-    const r = max(4, +t.r || 16), tx = +t.x || 0, ty = +t.y || 0, live = !opts.preview && tops.includes(t), px = opts.px3d || scaleOf(g);
+    const r = max(4, +t.r || 16), tx = +t.x || 0, ty = +t.y || 0, live = !opts.preview && onStage(t), px = opts.px3d || scaleOf(g);
     const H = live ? heightOf(t) : 0, seen = live ? titan()?.seen?.(t, H) ?? clamp((t.bbAge ?? time ?? 1) / .05, 0, 1) : 1;               // launched from above: it falls into the picture
     let j;
     if (live) { if (batchFrame !== frame || batchGen !== A3.state.gen) prepare(px); if (failed) return V3.render(g, t, opts); j = batch.get(t); }

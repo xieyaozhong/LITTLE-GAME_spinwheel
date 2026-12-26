@@ -16,7 +16,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261226a';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261226b';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const DELAY = [24, 90];                   // steps between a drag being sent and it taking effect on every phone: long enough for the message to reach the slowest player
   const MAX_FRAME = .25, MAX_STEPS = 32;    // a slow phone draws less often, but its battle keeps real time
@@ -30,7 +30,6 @@
   })();
   const q = s => document.querySelector(s);
   const RS = () => window.__relayBattleState;
-  const TS = () => window.__relayTeamSynergy;
   const nowMs = () => performance.now();
 
   /* =====================================================================
@@ -45,7 +44,7 @@
   function addInput(ev) {
     if (!ev || B.inputIds.has(ev.id)) return;
     const s = Math.round(+ev.s), side = ev.side === 'p2' ? 'p2' : 'p1', v = Array.isArray(ev.v) ? ev.v : [0, 0];
-    const clean = { s, side, id: +ev.id || 0, v: [clamp(Math.round(+v[0] || 0), -100, 100), clamp(Math.round(+v[1] || 0), -100, 100)] };
+    const clean = { s, side, id: +ev.id || 0, k: ev.k ? 1 : 0, v: [clamp(Math.round(+v[0] || 0), -100, 100), clamp(Math.round(+v[1] || 0), -100, 100)] };
     B.inputIds.add(clean.id);
     if (!B.inputs.has(s)) B.inputs.set(s, []);
     const list = B.inputs.get(s); list.push(clean); list.sort((a, b) => a.id - b.id);
@@ -76,12 +75,12 @@
   const PHYS_KEYS = ['index', 'teamIndex', 'x', 'y', 'vx', 'vy', 'omega', 'spin', 'angle', 'energy', 'burstMeter', 'tilt', 'tiltVel',
     'lift', 'impactBoost', 'xDashCooldown', 'rimCooldown', 'zone', 'out', 'burst', 'precession', 'nutationPhase', 'r', 'mass', 'ctRide', 'ctRideDir', 'ctHits', 'wtH', 'wtV', 'wtSkid', 'ixQuiet', 'ixDuel', 'stoppedAt',
     'mvId', 'mvPh', 'mvT', 'mvN', 'mvA', 'mvK', 'mvX', 'mvY', 'mvGauge', 'mvCd', 'mvRest', 'mvCtl', 'mvGuard', 'mvGhost', 'mvStun', 'mvBubble', 'mvHeld', 'mvMass', 'mvSum', 'mvSink', 'trN', 'trT',
-    'gtPress', 'gtDrop', 'gtT', 'gtN', 'gtRage', 'gtRest', 'gtLeap', 'colossusJumpHeight', 'quakeVerticalVelocity', 'quakeAnchorX', 'quakeAnchorY', 'dgLow', 'dgLast', 'dgMore', 'dgCrit', 'dgRim', 'dgTip', 'dgTipV', 'dgArc', 'dgSlide'];
+    'gtPress', 'gtDrop', 'gtT', 'gtN', 'gtRage', 'gtRest', 'gtLeap', 'colossusJumpHeight', 'quakeVerticalVelocity', 'quakeAnchorX', 'quakeAnchorY', 'dgLow', 'dgLast', 'dgMore', 'dgCrit', 'dgRim', 'dgTip', 'dgTipV', 'dgArc', 'dgSlide', 'bdSum'];
 
   function physicsStep() {
     const was = running;
     const due = B.inputs.get(B.step + 1);
-    if (due) { for (const ev of due) Steer.v[ev.side === 'p2' ? 1 : 0] = ev.v; B.inputs.delete(B.step + 1); }
+    if (due) { for (const ev of due) { const i = ev.side === 'p2' ? 1 : 0; if (ev.k) window.ArenaBonds?.press(i); else Steer.v[i] = ev.v; } B.inputs.delete(B.step + 1); }
     Det.enter();
     try { window.arenaStepBattle(); } finally { Det.exit(); }
     B.step++;
@@ -217,12 +216,8 @@
   const validPreset = k => (typeof k === 'string' && metaPresets[k]) ? k : '';
   const validLaunch = k => (typeof k === 'string' && typeof LAUNCH_POINTS === 'object' && LAUNCH_POINTS[k]) ? k : 'standard';
   function readSide(id) {
-    const team = id === 'p1' ? 0 : 1, b = TS()?.builders?.[team], kit = window.ArenaParts?.pack(id) || '';       // the parts of the second top; those of the first are in cfg.pt
-    return {
-      cfg: clone(cfg[id]), launch: launchSelections[id] || 'standard',
-      reserve: RS()?.reserveKeys?.[team] || '',
-      builder: b ? { core: b.core || '', partner: b.partner || '', order: b.order === 'partner' ? 'partner' : 'core' } : null, kit
-    };
+    const team = id === 'p1' ? 0 : 1, rs = RS(), reserve = rs?.reserveKeys?.[team] || '', kit = window.ArenaParts?.pack(id) || '';       // the parts of the second top; those of the first are in cfg.pt
+    return { cfg: clone(cfg[id]), launch: launchSelections[id] || 'standard', reserve, own: reserve === 'custom' && rs.reserveCfg?.[team] ? clone(rs.reserveCfg[team]) : null, kit };      // own: the numbers of a second top the player designed
   }
   function writeSide(id, d, render) {
     if (!d) return;
@@ -231,12 +226,7 @@
     launchSelections[id] = validLaunch(d.launch);
     cfg[id].launchPoint = launchSelections[id];
     const rs = RS();
-    if (rs && validPreset(d.reserve)) rs.reserveKeys[team] = d.reserve;
-    const b = TS()?.builders?.[team];
-    if (b && d.builder) {
-      b.core = validPreset(d.builder.core); b.partner = validPreset(d.builder.partner);
-      b.order = d.builder.order === 'partner' ? 'partner' : 'core';
-    }
+    if (rs && validPreset(d.reserve)) { rs.reserveKeys[team] = d.reserve; if (rs.reserveCfg) rs.reserveCfg[team] = d.reserve === 'custom' && d.own ? sanitizeCfg(d.own) : null; }
     window.ArenaParts?.unpack(id, d.kit);
     if (render) {
       UI.applying = true;
@@ -552,13 +542,14 @@
       Net.seatSeen = Date.now();
       if (!seat.online) { seat.online = true; publishRoom(); }
       if (m.t === 'side' && m.data) {
-        const data = { cfg: sanitizeCfg(m.data.cfg), launch: validLaunch(m.data.launch), reserve: validPreset(m.data.reserve), builder: m.data.builder || null, kit: window.ArenaParts?.clean(m.data.kit) || '' };
+        const data = { cfg: sanitizeCfg(m.data.cfg), launch: validLaunch(m.data.launch), reserve: validPreset(m.data.reserve), own: m.data.own ? sanitizeCfg(m.data.own) : null, kit: window.ArenaParts?.clean(m.data.kit) || '' };
         room.sides.p2 = data; room.ready = !!m.ready;
         if (!running) writeSide('p2', data, true);
         publishRoom();
       } else if (m.t === 'ready') { room.ready = !!m.v && !!room.sides.p2; publishRoom(); }
       else if (m.t === 'pause') { if (running && !!m.v !== paused) hostSetPause(!!m.v); }
       else if (m.t === 'steer' && Array.isArray(m.v)) hostInput('p2', m.v);
+      else if (m.t === 'bond') hostInput('p2', [0, 0], 1);
       else if (m.t === 'leave') { room.seat = null; room.ready = false; room.sides.p2 = null; publishRoom(true); }
       return;
     }
@@ -602,9 +593,9 @@
     publishRoom(true);
     sendTick();
   }
-  function hostInput(side, v) {
+  function hostInput(side, v, k = 0) {                       // v: how far the finger pulls; k: 1 = the button of the bond instead
     if (!B.active || !running || paused || B.ended) return;
-    const ev = { s: Math.max(B.step + delaySteps(), B.promised) + 1, side, v, id: ++B.inSeq };
+    const ev = { s: Math.max(B.step + delaySteps(), B.promised) + 1, side, v, id: ++B.inSeq, ...(k ? { k } : {}) };
     B.inputLog.push(ev); addInput(ev);
     Net.mq.publish(T('live'), JSON.stringify({ t: 'in', b: B.id, e: ev, h: B.step }));
   }
@@ -1060,25 +1051,24 @@
      the room (as host, blue), and the other joins it (red). Both already picked their tops, so the
      room starts by itself. Nobody within SEEK_MS: the computer takes the red side.
      ===================================================================== */
-  const LOBBY = () => ROOT + 'lobby/' + VERSION;
+  const LOBBY = () => ROOT + 'lobby/' + VERSION + (currentMode() === 'relay' ? '/2' : '');           // who wants to play two against two looks for others who do
   const Match = { state: 'off', mq: null, t0: 0, since: 0, peer: '', code: '', mine: null, seekTimer: 0, tickTimer: 0, hostWait: 0 };
   const matching = () => Match.state !== 'off';
-  function lobbySend(o) { if (Match.mq) Match.mq.publish(LOBBY(), JSON.stringify({ ...o, from: Net.id })); }
+  function lobbySend(o) { if (Match.mq) Match.mq.publish(Match.topic, JSON.stringify({ ...o, from: Net.id })); }
   function seek() { if (Match.state === 'seeking') lobbySend({ t: 'seek' }); }
   function matchStart(retry) {
     if (matching() || running) return;
     if (inRoom()) leaveRoom(true);
     CPU.stop();
     Net.error = '';
-    if (currentMode() === 'relay') { applyMode('single', true); UI.flash('配對對戰使用單挑模式。'); }
-    Match.mine = readSide('p1');
+    Match.mine = readSide('p1'); Match.topic = LOBBY();
     Match.state = 'connecting'; Match.since = Date.now(); Match.peer = ''; Match.code = '';
     if (!retry || !Match.t0) Match.t0 = Date.now();
     MatchScreen.show('seeking'); UI.render();
     clearInterval(Match.tickTimer); Match.tickTimer = setInterval(matchTick, 200);
     new MultiMQ(BROKERS, newMQ).start(7000).then(mq => {
       if (Match.state !== 'connecting') { mq.close(); return; }
-      Match.mq = mq; mq.onmessage = onLobby; mq.subscribe(LOBBY());
+      Match.mq = mq; mq.onmessage = onLobby; mq.subscribe(Match.topic);
       Match.state = 'seeking'; Match.since = Date.now();
       seek(); clearInterval(Match.seekTimer); Match.seekTimer = setInterval(seek, 1000);
       UI.render();
@@ -1095,7 +1085,7 @@
     matchStop(); Match.t0 = 0; MatchScreen.hide(); UI.render();
   }
   function onLobby(topic, payload) {
-    if (topic !== LOBBY()) return;
+    if (topic !== Match.topic) return;
     const m = parse(payload); if (!m || typeof m.from !== 'string' || m.from === Net.id) return;
     if (m.to && m.to !== Net.id) return;
     if (m.t === 'seek') {
@@ -1161,7 +1151,6 @@
     start(note) {
       this.active = true; this.note = note || '';
       document.body.classList.add('cpu-on');
-      if (currentMode() === 'relay') applyMode('single', true);
       this.pick();
       MatchScreen.show('cpu');
       UI.render();
@@ -1182,9 +1171,15 @@
       const keys = (offered.length ? offered : Object.keys(metaPresets)).filter(k => metaPresets[k] && k !== 'custom' && k !== mine && k !== 'worldpressColossus');
       const key = keys[Math.floor(Math.random() * keys.length)] || 'shark';
       const lps = typeof LAUNCH_POINTS === 'object' ? Object.keys(LAUNCH_POINTS) : ['standard'];
-      const launch = lps[Math.floor(Math.random() * lps.length)] || 'standard';
-      const K = window.ArenaParts, pt = K ? K.code(K.only(metaPresets[key], K.read(K.random(Math.random, .55)))) : undefined;       // the computer changes parts, too; what it has is seen when the battle starts
-      writeSide('p2', { cfg: { ...clone(metaPresets[key]), preset: key, ...(K ? { pt, ptOf: key } : {}) }, launch }, true);
+      const launch = lps[Math.floor(Math.random() * lps.length)] || 'standard', any = list => list[Math.floor(Math.random() * list.length)];
+      const K = window.ArenaParts, some = k => K ? K.code(K.only(metaPresets[k], K.read(K.random(Math.random, .55)))) : undefined;       // the computer changes parts, too; what it has is seen when the battle starts
+      let lead = key, reserve = '';
+      if (currentMode() === 'relay') {                                                 // a team of two: mostly one with a bond, now and then the giant alone
+        const L = (window.ArenaBonds?.LIST || []).filter(d => keys.includes(d.a) && keys.includes(d.b)), d = Math.random() < .72 && L.length ? any(L) : null, turn = Math.random() < .5;
+        if (!d && Math.random() < .22 && metaPresets.worldpressColossus) lead = 'worldpressColossus'; else { lead = d ? (turn ? d.a : d.b) : any(keys); reserve = d ? (turn ? d.b : d.a) : any(keys); }
+      }
+      const pt = some(lead);
+      writeSide('p2', { cfg: { ...clone(metaPresets[lead]), preset: lead, ...(K ? { pt, ptOf: lead } : {}) }, launch, reserve, kit: reserve ? some(reserve) : '' }, true);
       this.key = key; this.hidden = true;
     },
     // a modest, human-ish pilot: attackers hunt, the others keep to the middle and sidestep
@@ -1200,6 +1195,7 @@
       this.last = now;
       if (now >= this.next) {
         this.next = now + 140 + Math.random() * 160;
+        const bond = window.ArenaBonds?.view(1); if (bond && bond.ready && !bond.armed && foe && Math.random() < (foe.mvPh === 1 ? .5 : Math.hypot(foe.x - mine.x, foe.y - mine.y) < 190 ? .10 : .03)) window.ArenaBonds.press(1);      // it waits for a good moment, too
         const cx = W / 2, cy = H / 2, dx0 = mine.x - cx, dy0 = mine.y - cy, d0 = Math.hypot(dx0, dy0);
         const type = mine.c?.type || 'balance', R = innerR || outerR * .74;
         let ax = 0, ay = 0, m = 0;
@@ -1221,6 +1217,7 @@
   };
   window.ArenaCPU = CPU;
   window.addEventListener('arena-phase', e => { if (CPU.active && e.detail && e.detail.phase === 'select' && !running) { CPU.pick(); UI.render(); } });
+  window.addEventListener('arena-relay-mode', () => { if (CPU.active && !running) { CPU.pick(); UI.render(); } });
 
   /* ---------- the matching screen ---------- */
   const MatchScreen = (() => {
@@ -1482,7 +1479,7 @@
     const p1 = q('#p1'), p2 = q('#p2');
     if (p1) p1.inert = (on && (lockAll || !isHost() || (Net.room && Net.room.auto && Net.room.hostReady))) || matching();
     if (p2) p2.inert = (on && (lockAll || !isGuest() || Net.ready)) || (!on && CPU.active);
-    const label = q('.relay-mode-control label'); if (label) label.inert = on && (!isHost() || running);
+    const label = q('.relay-mode-control label'); if (label) label.inert = (on && (!isHost() || running)) || matching();
     document.querySelectorAll('.online-tag').forEach(tag => {
       tag.hidden = !on;
       const me = tag.dataset.side === mySide();
@@ -1520,7 +1517,7 @@
   /* test hooks (used by the automated multi-phone tests) */
   window.ArenaOnline = {
     version: VERSION, B, Net, fingerprint, beginBattle, physicsStep, readSide, writeSide, applyLogicalSize,
-    hostCreate, joinRoom, leaveRoom, hostStart, hostInput, render: () => UI.render(), Input,
+    hostCreate, joinRoom, leaveRoom, hostStart, hostInput, bond: () => { if (isHost()) hostInput('p1', [0, 0], 1); else if (isGuest()) sendToHost({ t: 'bond' }); }, render: () => UI.render(), Input,
     role: () => Net.mode, mySide, canStart: () => isHost() ? hostCanStart() : '', toggleReady: () => readyToggle(),
     ready: () => myReady(), auto: () => !!(inRoom() && Net.room && Net.room.auto), matchStart, matchCancel, rematch, Match, CPU, MatchScreen,
     pickLeft: () => { const r = Net.room; return r && r.auto && r.pickDeadline ? Math.max(0, Math.ceil((r.pickDeadline - (Date.now() + (isHost() ? 0 : (Net.skew || 0)))) / 1000)) : 0; },
