@@ -37,7 +37,7 @@
   const fx = e => { const q = window.ArenaFXQueue; if (q) { e.time = time; q.push(e); if (q.length > 160) q.splice(0, q.length - 160); } };
   const busy = t => window.ArenaInteraction ? window.ArenaInteraction.busy(t) : false;
   const PA = { r: 1, s: 0, sh: null }, PB = { r: 1, s: 0, sh: null }, PW = { r: 1, s: 0, sh: null };
-  const biteOf = t => TUNE.bite[t.c.type] ?? .24;
+  const biteOf = t => (TUNE.bite[t.c.type] ?? .24) + (t.ptBite || 0);                                  // pt…: what changed parts do (parts-v13.js), neutral for a top on its own
 
   // ratchet height from the combo ("3-60 …"): tall tops can lean further before the blade scrapes
   function clearanceOf(c) {
@@ -46,7 +46,7 @@
   }
 
   /* thrown up by speed v; it falls back under gravity (see update) */
-  function hop(t, v) { const H = TUNE.hop; if (v > H.from) t.wtV = Math.min(H.max, Math.max(t.wtV, 0) * .4 + (v - H.from) * H.per + 14); }
+  function hop(t, v) { const H = TUNE.hop; if (v > H.from) t.wtV = Math.min(H.max, Math.max(t.wtV, 0) * .4 + (v - H.from) * H.per * (t.ptHop || 1) + 14); }
   /* what a whole blow (impulse, knockback and all) changed: the harder a top was thrown, the higher it hops */
   function blow(t, vx0, vy0, lifted) {
     if (t.out || t.burst || t.timeFrozenBy || t.wtV === undefined) return;
@@ -58,7 +58,7 @@
   function leanKick(t, nx, ny, dv, scale = 1) {
     if (!(dv > 0)) return;
     const w = Math.max(9, Math.abs(t.omega || 0)), sg = (t.omega || 0) < 0 ? -1 : 1;
-    const k = TUNE.lean * dv * scale / (.52 * t.r * w) / (t.tip?.stability || 1);
+    const k = TUNE.lean * dv * scale / (.52 * t.r * w) / (t.tip?.stability || 1) * (t.ptLean || 1);
     const kk = Math.min(k, .34);
     const lx = t.tilt * Math.cos(t.precession) + (-ny * sg + nx * TUNE.leanPush) * kk;
     const ly = t.tilt * Math.sin(t.precession) + (nx * sg + ny * TUNE.leanPush) * kk;
@@ -99,7 +99,7 @@
     last.jn = last.jt = last.smash = 0; last.closing = Math.max(0, -vLin); last.nx = Nx; last.ny = Ny;
     if (vn >= 0) return;
     const A = PA.sh.mat, B = PB.sh.mat, impact = -vn;
-    const e = clamp((A.e + B.e) * .5 - impact * .00055 + (a.c.d + b.c.d) * .0003, .22, .68);
+    const e = clamp((A.e + B.e) * .5 - impact * .00055 + (a.c.d + b.c.d) * .0003 + ((a.ptE || 0) + (b.ptE || 0)) * .5, a.ptE || b.ptE ? .15 : .22, .68), slip = (a.ptMu || 0) + (b.ptMu || 0);
     const aN = cross2(rax, ray, Nx, Ny), bN = cross2(rbx, rby, Nx, Ny);
     const Kn = totalInv + aN * aN * a.invInertia + bN * bN * b.invInertia;
     let jn = -(1 + e) * vn / Kn;
@@ -107,7 +107,7 @@
     const aT = cross2(rax, ray, Tx, Ty), bT = cross2(rbx, rby, Tx, Ty);
     const Kt = totalInv + aT * aT * a.invInertia + bT * bT * b.invInertia;
     const vt = (lvx + svx) * Tx + (lvy + svy) * Ty;
-    const mu = clamp(((A.mu + B.mu) * .5 + (a.tip.mu + b.tip.mu) * .08 + (a.c.a + b.c.a) * .0003) * TUNE.grip, .1, .42);
+    const mu = clamp(((A.mu + B.mu) * .5 + (a.tip.mu + b.tip.mu) * .08 + (a.c.a + b.c.a) * .0003 + slip * .5) * TUNE.grip, slip < 0 ? .03 : .1, .42);
     const jt = clamp(-vt / Kt, -mu * jn, mu * jn);
     const ix = Nx * jn + Tx * jt, iy = Ny * jn + Ty * jt;
     a.vx -= ix * a.invMass; a.vy -= iy * a.invMass; b.vx += ix * b.invMass; b.vy += iy * b.invMass;
@@ -120,7 +120,7 @@
 
     // which blade is lower where they meet? the lower one gets under and lifts the other
     const cosA = Math.cos(a.precession) * nx + Math.sin(a.precession) * ny, cosB = Math.cos(b.precession) * nx + Math.sin(b.precession) * ny;
-    const under = clamp((b.tilt * cosB + a.tilt * cosA) * 1.7 + (b.lift - a.lift) * .6, -1, 1);     // > 0: a is under b
+    const under = clamp((b.tilt * cosB + a.tilt * cosA) * 1.7 + (b.lift - a.lift) * .6 + ((b.ptHigh || 0) - (a.ptHigh || 0)) * .34, -1, 1);     // > 0: a is under b
     const pop = clamp(impact / 430, 0, .72);
     a.lift = clamp(a.lift + pop * (.30 + b.c.a / 260) * (1 + TUNE.under * Math.max(0, -under) * 2), 0, 1);
     b.lift = clamp(b.lift + pop * (.30 + a.c.a / 260) * (1 + TUNE.under * Math.max(0, under) * 2), 0, 1);
@@ -210,11 +210,11 @@
         return;
       }
       if (this.xDashCooldown > 0 || this.out || this.burst || this.tip.rail < .42 || busy(this)) return;
-      if (Math.abs(d - railR) > 8 + this.r * .16 || Math.abs(this.omega) < 19) return;
+      const gear = this.ptRail ? window.ArenaParts.TUNE.dash : null; if (Math.abs(d - railR) > 8 + this.r * .16 + (gear ? gear.reach : 0) || Math.abs(this.omega) < 19) return;
       const sign = this.omega < 0 ? -1 : 1, tx = -ny * sign, ty = nx * sign, along = this.vx * tx + this.vy * ty;
       if (along < -38) return;
       this.ctRideDir = sign; this.ctRide = R.base + R.perRail * this.tip.rail;
-      this.ctRideSpeed = clamp(R.speed + R.perGear * this.tip.rail + Math.abs(this.omega) * R.perSpin, 200, 372);
+      this.ctRideSpeed = clamp(R.speed + R.perGear * this.tip.rail + Math.abs(this.omega) * R.perSpin, 200, 372 + (gear ? gear.v : 0));
       this.xDashCooldown = 1.35 + this.ctRide; this.ctRides++;
       this.omega *= window.ArenaBalance ? .5 + window.ArenaBalance.TUNE.dashKeep * .5 : .93; this.spin = this.omega;
       this.tiltVel += .10 + .10 * this.tip.rail;
@@ -243,7 +243,7 @@
       if (this.zone === 'inner' && d > innerR - 7 && this.rimCooldown <= 0) {
         // the ridge is low: it is the tip that meets it
         const outward = Math.max(0, radial), kinetic = .5 * this.mass * outward * outward + (this.wtLift ?? this.lift) * PHYS.liftEnergy + this.impactBoost * 55;
-        const barrier = .5 * this.mass * PHYS.innerBarrierSpeed * PHYS.innerBarrierSpeed;
+        const barrier = .5 * this.mass * PHYS.innerBarrierSpeed * PHYS.innerBarrierSpeed * (this.ptRidge || 1);
         if (kinetic > barrier || (this.wtH > TUNE.hop.clear && outward > 30)) {          // it can also fly over
           this.zone = 'outer'; this.rimCooldown = .18; this.x = cx + nx * (innerR + 3); this.y = cy + ny * (innerR + 3);
           this.vx *= .93; this.vy *= .93; this.omega *= TUNE.rimWear; this.spin = this.omega; this.lift = clamp(this.lift + .12, 0, 1);
@@ -268,7 +268,7 @@
         if (d + rw <= outerR - 1) return;
         const outward = Math.max(0, radial), kinetic = .5 * this.mass * outward * outward + (this.wtLift ?? this.lift) * PHYS.liftEnergy + this.impactBoost * 70;
         const opening = Math.abs(Math.sin(phi)) < .22, escape = PHYS.outerBarrierSpeed * (opening ? .72 : 1), barrier0 = .5 * this.mass * escape * escape;
-        const barrier = (window.arenaRingGuard ? window.arenaRingGuard(this, barrier0, kinetic, opening) : barrier0) * (1 - TUNE.hop.over * clamp(this.wtH / 14, 0, 1) * (1 - (window.ArenaBalance ? window.ArenaBalance.youth(this) : 0) * .9));
+        const barrier = (window.arenaRingGuard ? window.arenaRingGuard(this, barrier0, kinetic, opening) : barrier0) * (1 - TUNE.hop.over * clamp(this.wtH / 14, 0, 1) * (1 - (window.ArenaBalance ? window.ArenaBalance.youth(this) : 0) * .9)) * (this.ptWall || 1);
         if (kinetic > barrier && outward > 40) {
           if (window.ArenaDanger?.hang(this, nx, ny, kinetic / barrier)) return;         // it catches on the edge first (danger-v12)
           this.out = true; shake = Math.max(shake, 13); flash = Math.max(flash, .6);

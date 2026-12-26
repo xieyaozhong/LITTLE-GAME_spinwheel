@@ -175,11 +175,11 @@
     }).join('');
   }
 
-  function slotCard(label,key,role){
+  function slotCard(label,key,role,id){
     const c=metaPresets[key];
     if(!c)return `<div class="relay-core-slot empty"><span>${label}</span><b>已占用</b><small>此核心單顆占用兩個棒次</small></div>`;
     const pic=window.ArenaTopPicker?.picture?.(key);
-    return `<div class="relay-core-slot ${role}${pic?' pictured':''}">${pic?`<i class="tp-pic" style="${pic}" aria-hidden="true"></i>`:''}<span>${label}</span><b>${c.name}</b><small>${role==='special'?'特殊核心':'普通搭檔'}・${typeName(c)}</small></div>`;
+    return `<div class="relay-core-slot ${role}${pic?' pictured':''}">${pic?`<i class="tp-pic" style="${pic}" aria-hidden="true"></i>`:''}<span>${label}</span><b>${c.name}</b><small>${role==='special'?'特殊核心':'普通搭檔'}・${typeName(c)}</small>${window.ArenaPartsUI?.mini(id,key)||''}</div>`;
   }
   /* one top for both places: it fills the whole card, drawn from the real model where the phone can do that */
   function titanCard(key){
@@ -212,7 +212,7 @@
         <button type="button" data-order="partner" class="${b.order==='partner'?'active':''}" ${def.doubleSlot?'disabled':''}>普通先發</button>
       </div>
       <div class="relay-lineup-preview">
-        ${def.doubleSlot?titanCard(b.core):slotCard('第 1 棒',keys.lead,isSpecial(metaPresets[keys.lead])?'special':'ordinary')+slotCard('第 2 棒',keys.reserve,isSpecial(metaPresets[keys.reserve])?'special':'ordinary')}
+        ${def.doubleSlot?titanCard(b.core):slotCard('第 1 棒',keys.lead,isSpecial(metaPresets[keys.lead])?'special':'ordinary',team?'p2':'p1')+slotCard('第 2 棒',keys.reserve,isSpecial(metaPresets[keys.reserve])?'special':'ordinary',team?'p2':'p1')}
       </div>
       <div class="relay-bond-skill">
         <div class="relay-bond-icon">${def.icon}</div><div><strong>${def.skill}・${variant}</strong><p>${def.detail}</p></div>

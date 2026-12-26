@@ -26,17 +26,23 @@
     point: [[0, 0], [.024, .004], [.040, .020], [.078, .052], [.090, .070], [.070, .082], [.080, .095]],
     taper: [[0, 0], [.052, 0], [.076, .016], [.096, .055], [.088, .072], [.070, .082], [.084, .095]]
   };
-  /* what sits under the blades: the bit with its tip, and the ratchet with as many arms as the combo says (3-60 …) */
-  function core(F, c, { m = Mat.plastic('dark', { rough: .5 }), fin = Mat.plastic('secondary'), r = .335 } = {}) {
-    const combo = String(c.combo || ''), sides = clamp(+(combo.match(/(\d+)\s*-\s*\d+/)?.[1] || 3), 1, 12) || 3, s = combo.toLowerCase(), n = sides <= 2 ? sides * 3 : sides;
-    const tip = /rush|flat|kick/.test(s) ? 'flat' : /ball|orb/.test(s) ? 'ball' : /point|hexa/.test(s) ? 'point' : 'taper', soft = Mat.plastic('white', { rough: .32, tint: -.10 }), steel = Mat.steel('metal', { rough: .22 }), dim = Mat.plastic('dark', { rough: .55, tint: .10 });
-    // bit: a worn white tip, a coloured shaft with six ribs, a steel collar
+  /* what sits under the blades: the bit with its tip, the ratchet with as many arms as the combo says (3-60 …), and a ring if one is bolted on */
+  function core(F, c, o = {}) {
+    const P = window.ArenaPartForge, k = F.kit = P?.of(c) || {}, only = c.ptOnly || '';                     // changed parts (parts-forge-v13.js); ptOnly: 'blade' leaves all of them out, 'lock' or 'tip' builds nothing else
+    if (!only || only === 'tip') k.tip ? P.tip(F, k.tip) : bit(F, c, o); if (!only || only === 'lock') k.lock ? P.lock(F, k.lock, o.r || .335) : ratchet(F, c, o);
+    if (only) return; if (k.lock) F.raise(P.rise(k.lock)); if (k.ring) P.ring(F, k.ring, c);
+  }
+  // bit: a worn white tip, a coloured shaft with six ribs, a steel collar
+  function bit(F, c, { fin = Mat.plastic('secondary') } = {}) {
+    const s = String(c.combo || '').toLowerCase(), tip = /rush|flat|kick/.test(s) ? 'flat' : /ball|orb/.test(s) ? 'ball' : /point|hexa/.test(s) ? 'point' : 'taper', soft = Mat.plastic('white', { rough: .32, tint: -.10 }), steel = Mat.steel('metal', { rough: .22 }), dim = Mat.plastic('dark', { rough: .55, tint: .10 });
     F.lathe([...TIPS[tip].map(([a, z], i) => [a, z, i < 5 ? soft : fin]), [.178, .112, fin], [.196, .128, fin], [.196, .150, fin], [.172, .158, dim]], 20);
     F.ring(6, () => F.plate([[.12, -.020], [.216, -.016], [.216, .016], [.12, .020]], .104, .156, fin, { bevel: .008, floor: true }));
     F.lathe([[.205, .152, steel], [.262, .152, steel], [.272, .162, steel], [.272, .180, steel], [.262, .190, steel], [.205, .190, steel]], 24);
-    // ratchet: a drum with a bright belt, then the arms: stepped blocks with a lighter shoe and an engraved slot
+  }
+  // ratchet: a drum with a bright belt, then the arms: stepped blocks with a lighter shoe and an engraved slot
+  function ratchet(F, c, { m = Mat.plastic('dark', { rough: .5 }), fin = Mat.plastic('secondary'), r = .335 } = {}) {
+    const sides = clamp(+(String(c.combo || '').match(/(\d+)\s*-\s*\d+/)?.[1] || 3), 1, 12) || 3, n = sides <= 2 ? sides * 3 : sides, w = .64 / max(3, n), steel = Mat.steel('metal', { rough: .22 });
     F.lathe([[.20, .186, m], [r - .035, .186, m], [r - .008, .200, m], [r - .008, .222, m], [r - .016, .228, steel], [r - .016, .238, steel], [r - .008, .244, m], [r, .300, m], [r - .03, .338, m], [.1, .338, m]], 28);
-    const w = .64 / max(3, n);
     F.ring(n, () => {
       F.plate(fan(r - .07, r + .075, -w, w, 5), .196, .322, m, { bevel: .012, floor: true });
       F.plate(fan(r - .01, r + .118, -w * .80, w * .80, 5), .210, .300, fin, { bevel: .016, floor: true });
@@ -94,6 +100,7 @@
   }
   /* the middle: a metal collar and the chip with the emblem. The chip turns slowly so it stays readable */
   function hub(F, { r = .29, z = .575, collar = Mat.steel('metal'), chip = Mat.plastic('dark', { coat: 1, rough: .3 }), dome = .035, notch = 0, w = .085, rim = Mat.steel('accent', { rough: .2 }) } = {}) {
+    const kit = F.kit || {}; if (kit.tip) rim = Mat.steel('tip', { rough: .16, decal: 0 }); if (kit.lock) window.ArenaPartForge.crown(F, kit.lock, r + .022, r + w - .012, z + .042);
     const slit = Mat.matte('dark', { tint: -.3, decal: 0 }), hi = { ...collar, rough: max(.08, (collar.rough || .24) * .6) };
     F.lathe([[r + w, z - .09, collar], [r + w, z + .004, hi], [r + w - .010, z + .016, slit], [r + w - .013, z + .010, slit], [r + w - .019, z + .010, hi], [r + w - .022, z + .024, collar], [r + w - .040, z + .042, collar], [r + .024, z + .042, hi], [r + .010, z + .030, slit], [r + .004, z + .012, slit], [r + .004, z - .06, collar]], 44, [0, 0, 0], 24);
     F.ring(26, () => F.plate([[r + w - .006, -.012], [r + w + .010, -.009], [r + w + .010, .009], [r + w - .006, .012]], z - .050, z - .006, collar, { bevel: 0 }));
@@ -134,19 +141,20 @@
   /* every top exists twice: `fine` for the big pictures, and a lighter mesh with the same paint for the battle,
      where a triangle would be smaller than a pixel. Nothing new is built during a battle if the other twin is ready */
   function modelFor(t, fine = !inBattle()) {
-    const c = t.c || {}, k = designOf(t), base = [k, c.combo, c.primary, c.secondary, c.accent, c.metal].join('|'), key = base + (fine ? '' : '~'), other = base + (fine ? '~' : '');
+    const c = t.c || {}, k = designOf(t), base = [k, c.combo, c.primary, c.secondary, c.accent, c.metal, c.pt || '', c.ptOnly || ''].join('|'), key = base + (fine ? '' : '~'), other = base + (fine ? '~' : '');
     let m = cache.get(key), twin = cache.get(other); if (!m && twin && inBattle()) { m = twin; twin = null; cache.delete(other); cache.set(other, m); return m; } if (m) { cache.delete(key); cache.set(key, m); return m; }
     if (!A3.boot()) return null;
-    const d = D[k], F = new Forge(fine ? 1 : .48), low = (navigator.deviceMemory || 8) <= 3; d.build(F, c); let P = null; if (!twin?.skin) { P = new Painter(low ? 512 : 1024); d.paint?.(P, c); }
+    const dress = [k, c.primary, c.secondary, c.accent, c.metal].join('|'); let kin = twin; if (!kin) for (const q of cache.values()) if (q.dress === dress && q.skin) { kin = q; break; }      // the same top with other parts wears the same paint
+    const d = D[k], F = new Forge(fine ? 1 : .48), low = (navigator.deviceMemory || 8) <= 3; d.build(F, c); window.ArenaPartForge?.seat(F, k); let P = null; if (!kin?.skin) { P = new Painter(low ? 512 : 1024); d.paint?.(P, c); }
     const mesh = F.finish(fine ? 192 : 144), pal = palette(c, d);
-    m = { ...A3.upload({ mesh, painter: P, skin: twin?.skin, shade: true }), design: d, key: k, n: Shapes.byKey(k).n, pal, half: d.half || 1.42, fine };
+    m = { ...A3.upload({ mesh, painter: P, skin: kin?.skin, shade: true }), design: d, key: k, dress, n: Shapes.byKey(k).n, pal, half: d.half || 1.42, fine };
     if (P) P.colour.width = P.relief.width = 1; cache.set(key, m);
     while (cache.size > LIMIT || new Set([...cache.values()].map(q => q.skin)).size > SKINS) { const [old, q] = cache.entries().next().value; cache.delete(old); A3.release(q); }          // the paint is the heavy part: 11 MB a set
     return m;
   }
   function palette(c, d) {
     const p = c.primary || '#36c9ff', q = c.secondary || '#143f8f', extra = d.colours?.(c) || {};
-    return [c.metal || '#d6e6f5', p, q, c.accent || '#f3fbff', extra.dark || mixc(mixc(p, q, .5), '#0b101b', .84), extra.a || mixc(p, '#ffffff', .45), extra.b || mixc(q, '#000000', .35), '#f6f8fb'];
+    return [c.metal || '#d6e6f5', p, q, c.accent || '#f3fbff', extra.dark || mixc(mixc(p, q, .5), '#0b101b', .84), extra.a || mixc(p, '#ffffff', .45), extra.b || mixc(q, '#000000', .35), '#f6f8fb', ...(window.ArenaPartForge?.tones(c) || [])];
   }
   document.addEventListener('webglcontextlost', () => cache.clear(), true);
   /* one picture of one top. o: size (px), inc (view angle), span (how far it turned during the exposure), K, lean, fx …
@@ -158,7 +166,7 @@
     return {
       model: m, size: o.size || 200, pal: d.tones ? d.tones(o.state || t, m.pal) : m.pal, K, time: st, mirror: c.spin === 'L', lean: o.lean || 0, prec: +t.precession || 0,
       angle: f => ang - span * (1 - f), view: { inc, half, zoom: o.zoom || 1, ox: o.ox || 0, oy: o.oy ?? .42 * sin(inc), persp: o.persp ?? .10 },
-      pose(p, q, f) { if (o.only && !!p.upper !== (o.only === 'upper')) { q.hide = true; return; } if (p.anim === 'chip') q.own = chip; d.pose?.(p, q, o.state || t, f, st, ang); }, fx: o.fx || {}
+      pose(p, q, f) { if (o.only && !!p.upper !== (o.only === 'upper')) { q.hide = true; return; } if (p.anim === 'chip') q.own = chip; else if (p.anim === 'free') q.own = ang * .22; else d.pose?.(p, q, o.state || t, f, st, ang); }, fx: o.fx || {}
     };
   }
   function tile(t, o = {}, base = 0) {

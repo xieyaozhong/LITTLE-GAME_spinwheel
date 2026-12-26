@@ -16,7 +16,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261225c';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261226a';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const DELAY = [24, 90];                   // steps between a drag being sent and it taking effect on every phone: long enough for the message to reach the slowest player
   const MAX_FRAME = .25, MAX_STEPS = 32;    // a slow phone draws less often, but its battle keeps real time
@@ -217,11 +217,11 @@
   const validPreset = k => (typeof k === 'string' && metaPresets[k]) ? k : '';
   const validLaunch = k => (typeof k === 'string' && typeof LAUNCH_POINTS === 'object' && LAUNCH_POINTS[k]) ? k : 'standard';
   function readSide(id) {
-    const team = id === 'p1' ? 0 : 1, b = TS()?.builders?.[team];
+    const team = id === 'p1' ? 0 : 1, b = TS()?.builders?.[team], kit = window.ArenaParts?.pack(id) || '';       // the parts of the second top; those of the first are in cfg.pt
     return {
       cfg: clone(cfg[id]), launch: launchSelections[id] || 'standard',
       reserve: RS()?.reserveKeys?.[team] || '',
-      builder: b ? { core: b.core || '', partner: b.partner || '', order: b.order === 'partner' ? 'partner' : 'core' } : null
+      builder: b ? { core: b.core || '', partner: b.partner || '', order: b.order === 'partner' ? 'partner' : 'core' } : null, kit
     };
   }
   function writeSide(id, d, render) {
@@ -237,6 +237,7 @@
       b.core = validPreset(d.builder.core); b.partner = validPreset(d.builder.partner);
       b.order = d.builder.order === 'partner' ? 'partner' : 'core';
     }
+    window.ArenaParts?.unpack(id, d.kit);
     if (render) {
       UI.applying = true;
       try { renderPanel(id); } finally { UI.applying = false; }
@@ -551,7 +552,7 @@
       Net.seatSeen = Date.now();
       if (!seat.online) { seat.online = true; publishRoom(); }
       if (m.t === 'side' && m.data) {
-        const data = { cfg: sanitizeCfg(m.data.cfg), launch: validLaunch(m.data.launch), reserve: validPreset(m.data.reserve), builder: m.data.builder || null };
+        const data = { cfg: sanitizeCfg(m.data.cfg), launch: validLaunch(m.data.launch), reserve: validPreset(m.data.reserve), builder: m.data.builder || null, kit: window.ArenaParts?.clean(m.data.kit) || '' };
         room.sides.p2 = data; room.ready = !!m.ready;
         if (!running) writeSide('p2', data, true);
         publishRoom();
@@ -1182,7 +1183,8 @@
       const key = keys[Math.floor(Math.random() * keys.length)] || 'shark';
       const lps = typeof LAUNCH_POINTS === 'object' ? Object.keys(LAUNCH_POINTS) : ['standard'];
       const launch = lps[Math.floor(Math.random() * lps.length)] || 'standard';
-      writeSide('p2', { cfg: { ...clone(metaPresets[key]), preset: key }, launch }, true);
+      const K = window.ArenaParts, pt = K ? K.code(K.only(metaPresets[key], K.read(K.random(Math.random, .55)))) : undefined;       // the computer changes parts, too; what it has is seen when the battle starts
+      writeSide('p2', { cfg: { ...clone(metaPresets[key]), preset: key, ...(K ? { pt, ptOf: key } : {}) }, launch }, true);
       this.key = key; this.hidden = true;
     },
     // a modest, human-ish pilot: attackers hunt, the others keep to the middle and sidestep

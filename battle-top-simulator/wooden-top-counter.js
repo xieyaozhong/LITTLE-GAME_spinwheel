@@ -17,14 +17,15 @@
 
  function averageStats(top){
   if(!top||!top.c)return 0;
-  return (top.c.a+top.c.d+top.c.s+top.c.w+top.c.b)/5;
+  const c=top.c.ptRaw||top.c;                                      // changed parts do not make a top a custom one
+  return (c.a+c.d+c.s+c.w+c.b)/5;
  }
  function isWoodenCounter(top){return !!(top&&top.c&&top.c.counterTarget==='customTop')}
  function isCustomTarget(top){
   if(!top||!top.c)return false;
   const c=top.c,text=`${c.name||''} ${c.combo||''} ${c.rank||''}`;
   const customLike=c.preset==='custom'||/自訂|自由調整能力/i.test(text);
-  const highCount=[c.a,c.d,c.s,c.w,c.b].filter(v=>v>=96).length;
+  const n=c.ptRaw||c,highCount=[n.a,n.d,n.s,n.w,n.b].filter(v=>v>=96).length;
   return customLike||highCount>=3||averageStats(top)>=92;
  }
 

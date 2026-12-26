@@ -12,7 +12,7 @@
   const TAU = Math.PI * 2, { sin, cos, sqrt, abs, min, max, floor, atan2, hypot, round } = Math;
   const clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
   const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-  const SLOT = { metal: 0, primary: 1, secondary: 2, accent: 3, dark: 4, a: 5, b: 6, white: 7 };
+  const SLOT = { metal: 0, primary: 1, secondary: 2, accent: 3, dark: 4, a: 5, b: 6, white: 7, ring: 8, lock: 9, tip: 10, lit: 11 };      // the last four: changed parts (parts-forge-v13.js)
   const MODE = { plain: 0, wood: 1, stone: 2, glass: 3, pearl: 4, hot: 5, brushed: 6, carbon: 7 };
   const DECAL = 1.12;                                 // half width of the painted square, in blade radii
   const HMAX = .95, STEPS = matchMedia('(pointer:coarse)').matches ? 7 : 10;      // tallest height the shadow map holds; how finely the shadows are traced
@@ -44,7 +44,8 @@
     /* k < 1 builds a lighter mesh of the same thing: fewer steps round every curve */
     constructor(k = 1) { this.k = k; this.P = []; this.T = []; this.mats = []; this.parts = []; this.stack = [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]]; this.flip = 1; this.group = 0; this.creases = [40]; this.begin('body'); }
     newGroup(deg) { this.creases[++this.group] = deg; }
-    begin(name, anim = 'spin', opts = {}) { this.end(); this.cur = { name, anim, from: this.T.length, ...opts }; return this; }
+    begin(name, anim = 'spin', opts = {}) { this.end(); this.cur = { name, anim, from: this.T.length, ...opts }; if (this.dz && opts.pz !== undefined) this.cur.pz = opts.pz + this.dz; return this; }
+    raise(dz) { this.dz = (this.dz || 0) + dz; this.stack[0][11] += dz; return this; }                              // everything from here on sits higher (or lower)
     end() { if (this.cur) { this.cur.to = this.T.length; if (this.cur.to > this.cur.from) this.parts.push(this.cur); this.cur = null; } }
     /* transforms: 3×4 matrices, applied while building */
     with(m, fn) {
@@ -119,7 +120,7 @@
     }
 
     /* normals, contact shadows, packing */
-    finish(res = 192) {
+    finish(res = 192, open = false) {                                           // open: a small part looked at from all sides, nothing above it takes its light
       this.end();
       const P = this.P, T = this.T, nT = T.length, lims = this.creases.map(d => cos(d * Math.PI / 180));
       // corners at the same place share an id (open hash table: far quicker than a Map for tens of thousands of points)
@@ -166,7 +167,7 @@
             const l = sqrt(nx * nx + ny * ny + nz * nz) || 1; nx = round(nx / l * 127); ny = round(ny / l * 127); nz = round(nz / l * 127);
             const key = ((((id * 256 + nx + 128) * 256 + ny + 128) * 256 + nz + 128) * 64 + tr[3]) ;
             let q = verts.get(key);
-            if (q === undefined) { q = pos.length / 3; verts.set(key, q); pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); nor.push(nx, ny, nz); mid.push(tr[3]); ao.push(shade(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], nx / 127, ny / 127, nz / 127)); }
+            if (q === undefined) { q = pos.length / 3; verts.set(key, q); pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); nor.push(nx, ny, nz); mid.push(tr[3]); ao.push(open ? 1 : shade(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], nx / 127, ny / 127, nz / 127)); }
             idx.push(q);
           }
         }
@@ -222,7 +223,7 @@
   /* ------------------------------------------------ shaders ------------------------------------------------ */
   const VERT = `
 attribute vec3 aPos; attribute vec4 aNor, aA, aB;
-uniform mat4 uM; uniform vec4 uView; uniform vec4 uTile; uniform vec3 uPal[8];
+uniform mat4 uM; uniform vec4 uView; uniform vec4 uTile; uniform vec3 uPal[12];
 varying vec3 vO, vNo, vBase; varying vec4 vA, vB; varying float vTint, vZ; varying vec2 vS;
 invariant gl_Position;
 void main(){
@@ -241,7 +242,7 @@ precision highp float;
 #define HU ${(0.5 / DECAL).toFixed(5)}
 #define HM ${HMAX.toFixed(2)}
 #define STEPS ${STEPS}
-uniform sampler2D uCol, uRel, uHgt; uniform float uSh; uniform mat3 uR; uniform vec4 uView, uTint, uRim, uFx, uFx2; uniform float uTime, uOut, uPx;
+uniform sampler2D uCol, uRel, uHgt; uniform float uSh; uniform mat3 uR; uniform vec4 uView, uTint, uRim, uFx, uFx2; uniform float uTime, uOut, uPx, uFill;
 varying vec3 vO, vNo, vBase; varying vec4 vA, vB; varying float vTint; varying vec2 vS;
 ${CUT}
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -318,6 +319,7 @@ void main(){
   if (mode > 2.5 && mode < 3.5) {                  // glass / crystal: light gathers at the edges and deep inside
     float ed = pow(1. - nv, 1.4); vec3 rf = refract(-V, N, .68); float inner = .5 + .5 * sin(dot(rf, vec3(9., 7., 13.)) + fbm(vO.xy * 5. + rf.xy * 1.4) * 5.5);
     vec3 deep = base * base * .42, lit = base * 1.02 + .015; c = mix(deep, lit, clamp(ed * .9 + inner * inner * .55 + wrap * .22, 0., 1.)) + env(R, .05) * (.16 + .8 * pow(1. - nv, 4.)); }
+  if (uFill > .01) { float fv = max(dot(N, V), 0.); c += base * uFill * (.10 + .52 * fv * fv) * mix(1., .80, metal) + vec3(uFill * .10) * pow(fv, 24.) * (1. - ro); }      // a lamp beside the camera: for parts shown on their own
   c += (base * 1.7 + .02) * glow * uFx.x;
   // damage: cracks open and glow as the burst meter fills
   if (uFx.y > .01) { float f = abs(fbm(vO.xy * 4.3 + vec2(uFx2.w * 3.7, 5.)) - .5) * 2.; float k = smoothstep(.055 * uFx.y + .012, .0, f) * smoothstep(.22, .5, r); c = mix(c, vec3(.01, .008, .01), k * .85); c += vec3(2.2, .45, .12) * smoothstep(.03, .0, f) * smoothstep(.55, 1., uFx.y) * smoothstep(.22, .5, r); }
@@ -345,7 +347,7 @@ void main(){
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('shader: ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
     ['aPos', 'aNor', 'aA', 'aB'].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('link: ' + gl.getProgramInfoLog(p));
-    const u = {}; for (const n of ['uM', 'uR', 'uView', 'uTile', 'uPal', 'uCol', 'uRel', 'uTint', 'uRim', 'uFx', 'uFx2', 'uTime', 'uOut', 'uCut', 'uFloor', 'uHgt', 'uSh', 'uPx']) u[n] = gl.getUniformLocation(p, n) || gl.getUniformLocation(p, n + '[0]');
+    const u = {}; for (const n of ['uM', 'uR', 'uView', 'uTile', 'uPal', 'uCol', 'uRel', 'uTint', 'uRim', 'uFx', 'uFx2', 'uTime', 'uOut', 'uCut', 'uFloor', 'uHgt', 'uSh', 'uPx', 'uFill']) u[n] = gl.getUniformLocation(p, n) || gl.getUniformLocation(p, n + '[0]');
     return { p, u };
   }
   function boot() {
@@ -387,7 +389,7 @@ void main(){
   }
   function release(o) { const gl = S.gl; if (!gl || S.lost) return; gl.deleteBuffer(o.vbo); gl.deleteBuffer(o.ibo); if (o.skin && --o.skin.n <= 0) { gl.deleteTexture(o.col); gl.deleteTexture(o.rel); } if (o.hgt) gl.deleteTexture(o.hgt); }
 
-  const M4 = new Float32Array(16), M3 = new Float32Array(9), PAL = new Float32Array(24);
+  const M4 = new Float32Array(16), M3 = new Float32Array(9), PAL = new Float32Array(36);
   function ensure(w, h) { const cv = S.canvas; if (cv.width < w || cv.height < h) { cv.width = max(cv.width, w); cv.height = max(cv.height, Math.ceil(h / 256) * 256); S.gen++; } }
   // after a big scene the canvas goes back to the size the fight really needs
   function relax() {
@@ -423,11 +425,11 @@ void main(){
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 24, 12); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 24, 16); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 24, 20);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.col || S.noCol); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, o.rel || S.noRel); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.hgt || S.noCol);
     const v = j.view || {}, inc = v.inc ?? .38, K = max(1, j.K || 1), zoom = (v.zoom || 1) / (v.half || 1.42), fx = j.fx || {};
-    for (let i = 0; i < 8; i++) PAL.set(toLin(j.pal[i]), i * 3);
+    for (let i = 0; i < 12; i++) PAL.set(toLin(j.pal[i] || '#8a94a8'), i * 3);
     const solid = K === 1 && (fx.alpha ?? 1) >= 1 && !(fx.holo > 0);
     const setup2 = P => { gl.useProgram(P.p); gl.uniform4f(P.u.uView, sin(inc), cos(inc), v.persp ?? .10, K > 2 ? 4 : STEPS); gl.uniform4f(P.u.uTile, v.ox || 0, v.oy || 0, zoom, 0); gl.uniform1f(P.u.uFloor, j.floor ?? -99); };
     setup2(S.depth); setup2(S.main); const U = S.main.u;
-    gl.uniform3fv(U.uPal, PAL); gl.uniform1i(U.uCol, 0); gl.uniform1i(U.uRel, 1); gl.uniform1i(U.uHgt, 2); gl.uniform1f(U.uSh, o.hgt ? j.shade ?? 1 : 0); gl.uniform1f(U.uTime, j.time || 0); gl.uniform1f(U.uOut, 1 / K); gl.uniform1f(U.uPx, j.size * .5 * zoom);
+    gl.uniform3fv(U.uPal, PAL); gl.uniform1i(U.uCol, 0); gl.uniform1i(U.uRel, 1); gl.uniform1i(U.uHgt, 2); gl.uniform1f(U.uSh, o.hgt ? j.shade ?? 1 : 0); gl.uniform1f(U.uTime, j.time || 0); gl.uniform1f(U.uOut, 1 / K); gl.uniform1f(U.uPx, j.size * .5 * zoom); gl.uniform1f(U.uFill, j.fill || 0);
     const c4 = (loc, css, a) => { const q = css ? toLin(css) : [0, 0, 0]; gl.uniform4f(loc, q[0], q[1], q[2], css ? a : 0); };
     c4(U.uTint, fx.tint, fx.tintA || 0); c4(U.uRim, fx.rim, fx.rimA || 0);
     gl.uniform4f(U.uFx, fx.glow ?? 1, fx.crack || 0, fx.heat || 0, fx.flash || 0); gl.uniform4f(U.uFx2, fx.ice || 0, fx.alpha ?? 1, fx.holo || 0, fx.seed || 0);

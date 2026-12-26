@@ -16,6 +16,7 @@
     lateWall: 1.31,      // escape speed multiplier after the guard (blades reach further than the old circles did)
     burstEarly: .2,      // burst damage multiplier for a brand new top
     burstLate: .43,     // burst damage multiplier once the guard has worn off (longer fights, ratchets tire)
+    parts: .026,         // share of all lost spin that is let off for every changed part in the battle
     burstHitCap: 36,     // most burst damage one contact can do
     hitDrain: .022,      // extra spin a clean hit takes (rad/s per unit of impact speed, scaled by attack)
     hitDrainCap: 3.8,    // at most this much spin per hit
@@ -59,12 +60,14 @@
   const striker = t => t.splitPart ? .3 : t.c?.type === 'attack' ? 1 : Math.max(clamp(((t.tip?.rail || 0) - .8) / .28, 0, 1) * .85, t.morphMode && t.morphMode !== 'scan' && t.morphMode !== 'aegis' ? TUNE.formStrike : 0);
   // the end of a step: all that rubbed, hit or drained the spin counts by the flywheel's share (gains too, so nothing is won for free)
   /* custom tops keep the level they always had: modest sliders get a better flywheel, maxed-out ones a plainer one */
-  const trimOf = c => { const v = TUNE.trim[c?.shape]; if (v) return v; if (c?.shape !== 'balanced') return 1; const m = (c.a + c.d + c.s + c.w + c.b) / 5; return .845 + .045 * smooth((m - 72) / 8) + .13 * smooth((m - 80) / 10) + .05 * smooth((m - 90) / 10); };
+  const trimOf = c => { const v = TUNE.trim[c?.shape]; if (v) return v; if (c?.shape !== 'balanced') return 1; const o = c.ptRaw || c, m = (o.a + o.d + o.s + o.w + o.b) / 5; return .845 + .045 * smooth((m - 72) / 8) + .13 * smooth((m - 80) / 10) + .05 * smooth((m - 90) / 10); };
   const siege = () => tops.some(o => o.c?.juggernautEngine);
+  // changed parts bring more friction and harder blows into a battle: both sides lose their spin a little slower for every one of them, so it does not end sooner
+  const eased = t => { let n = 0; for (const o of tops) n += o.ptN || 0; return n && !t.c?.juggernautEngine ? 1 - TUNE.parts * Math.min(n, 8) : 1; };       // the giant has nothing to change, and is not let off anything
   const settle = (t, w0) => {
     const w1 = t.omega || 0; if (w1 === w0 || !(w0 * w1 > 0)) return;
     const lost = Math.abs(w1) < Math.abs(w0);
-    t.omega = w0 + (w1 - w0) * TUNE.flywheel * (t.phaseInvisible ? TUNE.cloakLoss : 1) * (lost ? trimOf(t.c) * (t.gtRage ? TUNE.fury : 1) * (siege() ? TUNE.siege.spin : 1) : 1); t.spin = t.omega;
+    t.omega = w0 + (w1 - w0) * TUNE.flywheel * (t.phaseInvisible ? TUNE.cloakLoss : 1) * (lost ? trimOf(t.c) * (t.ptTrim || 1) * (t.gtRage ? TUNE.fury : 1) * (siege() ? TUNE.siege.spin : 1) * eased(t) : 1); t.spin = t.omega;
   };
 
   window.arenaRingGuard = (t, barrier0, kinetic, opening) => {
@@ -81,7 +84,7 @@
   window.arenaBurstGain = (t, g) => {
     if (!(g > 0)) return g;
     const y = youth(t), k = TUNE.burstEarly + (TUNE.burstLate - TUNE.burstEarly) * (1 - y);
-    return Math.min(prevBurstGain(t, g) * k, TUNE.burstHitCap) * (TUNE.plate[t.c?.shape] || 1) * (siege() ? TUNE.siege.burst : 1);
+    return Math.min(prevBurstGain(t, g) * k, TUNE.burstHitCap) * (TUNE.plate[t.c?.shape] || 1) * (t.ptBurst || 1) * (siege() ? TUNE.siege.burst : 1);
   };
 
   // a clean hit wears the target's spin down a little (attack stat of the striker)
@@ -94,7 +97,7 @@
     const refund = (t, w0) => {
       const w1 = t.omega || 0;
       if (!w0 || Math.sign(w1) !== Math.sign(w0) || Math.abs(w1) >= Math.abs(w0)) return;
-      const k = Math.min(TUNE.refundCap, TUNE.clashRefund * (.4 + .6 * youth(t)) * (t.splitPart ? .6 : 1) + TUNE.attackRefund * striker(t) + (t.morphMode === 'aegis' ? TUNE.formGuard : 0));
+      const k = Math.min(TUNE.refundCap, TUNE.clashRefund * (.4 + .6 * youth(t)) * (t.splitPart ? .6 : 1) + TUNE.attackRefund * striker(t) + (t.morphMode === 'aegis' ? TUNE.formGuard : 0) + (t.ptHold || 0));
       t.omega = w1 + Math.sign(w0) * (Math.abs(w0) - Math.abs(w1)) * k; t.spin = t.omega;
     };
     refund(a, wa); refund(b, wb);

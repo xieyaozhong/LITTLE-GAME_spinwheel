@@ -328,8 +328,10 @@
     half: 1.42,
     build(F, c) {
       const s = shape('wooden'), w = Mat.wood('primary'), pale = Mat.wood('secondary'), iron = Mat.steel('dark', { rough: .4, tint: .3 }), brass = Mat.steel('metal', { rough: .25, tint: .1 });
-      F.lathe([[0, 0, iron], [.022, .004, iron], [.045, .04, iron], [.050, .085, iron], [.085, .095, iron], [.090, .13, w], [.16, .165, w], [.36, .24, w], [.62, .315, w], [.86, .375, w], [.955, .41, w]], 72);
+      const PF = window.ArenaPartForge, tip = PF?.of(c)?.tip; F.kit = { tip };
+      F.lathe([...(tip || c.ptOnly ? [[0, .150, w], [.10, .152, w]] : [[0, 0, iron], [.022, .004, iron], [.045, .04, iron], [.050, .085, iron], [.085, .095, iron], [.090, .13, w]]), [.16, .165, w], [.36, .24, w], [.62, .315, w], [.86, .375, w], [.955, .41, w]], 72);
       const R = th => s.rho(th); F.loft(s.angles(8), [{ r: th => R(th) - .045, z: .41, m: brass }, { r: R, z: .425, m: brass }, { r: R, z: .505, m: brass }, { r: th => R(th) - .025, z: .525, m: w }, { r: .90, z: .545, m: w }, { r: .80, z: .585, m: w }, { r: .795, z: .575, m: pale }, { r: .775, z: .578, m: pale }, { r: .77, z: .592, m: w }, { r: .60, z: .632, m: w }, { r: .595, z: .620, m: pale }, { r: .572, z: .622, m: pale }, { r: .567, z: .638, m: w }, { r: .40, z: .668, m: w }, { r: .30, z: .682, m: w }]);
+      if (tip) { const m = Mat.steel('tip', { rough: .18, decal: 0 }); PF.tip(F, tip); F.torus(.168, .014, .738, m, 40, 8); F.torus(.128, .012, .905, m, 32, 8); }
       F.lathe([[.30, .66, pale], [.30, .70, pale], [.265, .725, pale], [.17, .735, pale], [.135, .76, w], [.115, .84, w], [.125, .90, w], [.105, .93, w], [.05, .945, w], [0, .948, w]], 40);
       { const nail = Mat.steel('secondary', { rough: .34, tint: -.12, decal: 0 }); F.ring(16, () => F.dome(...pol(.915, 0), .530, .016, .012, nail, 10, 3), s.at(0, .5)); }
     },

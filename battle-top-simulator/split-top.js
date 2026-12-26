@@ -28,7 +28,7 @@
   top.mass=Math.max(.22,mass);
   top.invMass=1/top.mass;
   top.r=Math.max(8,radius);
-  top.inertia=top.mass*top.r*top.r*.52;
+  top.inertia=top.mass*top.r*top.r*.52*(top.ptI||1);
   top.invInertia=1/top.inertia;
  }
 

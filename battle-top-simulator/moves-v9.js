@@ -440,7 +440,7 @@
   const FREE = { a: ['thrust', 'triple'], d: ['brace', 'pulse'], s: ['breathe', 'rekindle'], w: ['tramp', 'drop'], b: ['veer', 'drive'] };
   function setOf(c) {
     if (!c || c.splitPart === 'β') return { quick: '', big: '' }; const s = SETS[c.shape]; if (s) return { quick: s[0], big: s[1] };
-    const rank = ['a', 'd', 's', 'w', 'b'].sort((p, q) => (+c[q] || 0) - (+c[p] || 0) || 'adswb'.indexOf(p) - 'adswb'.indexOf(q)); return { quick: FREE[rank[0]][0], big: FREE[rank[1]][1] };
+    const o = c.ptRaw || c, rank = ['a', 'd', 's', 'w', 'b'].sort((p, q) => (+o[q] || 0) - (+o[p] || 0) || 'adswb'.indexOf(p) - 'adswb'.indexOf(q)); return { quick: FREE[rank[0]][0], big: FREE[rank[1]][1] };
   }
 
   /* ---------------------------------------- traits ----------------------------------------

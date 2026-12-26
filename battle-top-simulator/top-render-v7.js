@@ -138,7 +138,7 @@
   const stills = new Map();
   function spriteOf(t, px = 2) {
     if (!A3.ok) return V3.spriteOf(t, px);
-    const c = t.c || {}, R = Math.round(max(4, +t.r || 16)), key = [F.designOf(t), c.primary, c.secondary, c.spin, R, px].join('|'); let s = stills.get(key); if (s) return s;
+    const c = t.c || {}, R = Math.round(max(4, +t.r || 16)), key = [F.designOf(t), c.primary, c.secondary, c.spin, c.pt || '', R, px].join('|'); let s = stills.get(key); if (s) return s;
     const size = Math.ceil(R * 2.5 * px), m = F.modelFor(t, false); if (!m) return V3.spriteOf(t, px);
     const q = F.tile({ c, angle: 0, precession: 0, morphMode: t.morphMode }, { size: min(768, size), inc: .20, half: 1.25, oy: .08, time: 0, chip: 0, fine: false }, base()); if (!q) return V3.spriteOf(t, px);
     const body = document.createElement('canvas'); body.width = body.height = size; body.getContext('2d').drawImage(q.canvas, q.sx, q.sy, q.s, q.s, 0, 0, size, size);

@@ -121,7 +121,7 @@
       const names = [...new Set(list.map(t => t.c?.name).filter(Boolean))];
       return {
         names, c: last?.c || list[0]?.c, stop: last && !last.out && !last.burst ? last.stoppedAt || 0 : 0, energy: Math.max(0, Math.round(last?.energy || 0)), fate: last ? (last.burst ? '爆裂' : last.out ? '出界' : (last.energy || 0) <= 0 ? '停轉' : '存活') : '—',
-        peakBurst: list.some(t => t.burst) ? 100 : Math.round(max('peakBurst')), clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
+        peakBurst: list.some(t => t.burst) ? 100 : Math.round(max('peakBurst')), parts: [...new Map(list.map(t => window.ArenaPartsFx?.row(t.c)).filter(Boolean).map(r => [r.text, r])).values()], clashes: sum('clashes'), heavy: sum('heavy'), maxImpact: Math.round(max('maxImpact')),
         stolen: Math.round(sum('stolen') * 10) / 10, lunges: sum('lunges'), skills: list.reduce((s, t) => s + (seen.get(t)?.uses || 0), 0) + sum('moves'), breaks: sum('breaks')
       };
     });
@@ -158,6 +158,7 @@
     ];
     screen.querySelector('.result-table').innerHTML = `
       <div class="rt-head"><span class="b">${esc(r.sides[0].names.join('・') || '藍方')}</span><span></span><span class="r">${esc(r.sides[1].names.join('・') || '紅方')}</span></div>
+      ${r.sides.some(s => s.parts?.length) ? `<div class="rt-row rt-parts">${r.sides.map((s, i) => `<span class="${i ? 'r' : 'b'}">${s.parts?.length ? s.parts.map(p => p.html + `<small>${esc(p.text)}</small>`).join('') : '<small>原廠零件</small>'}</span>`).join('<span class="label">零件</span>')}</div>` : ''}
       ${rows.map(([label, fmt, val, lowGood]) => {
         const a = val ? +val(r.sides[0]) : 0, b = val ? +val(r.sides[1]) : 0, total = Math.max(1, a + b);
         const lead = !val || a === b ? -1 : (lowGood ? (a < b ? 0 : 1) : (a > b ? 0 : 1));

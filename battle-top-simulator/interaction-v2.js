@@ -83,13 +83,13 @@
       // steady homing, strongest at middle distance so tops do not glue together
       const near = clamp((d - (this.r + foe.r)) / (this.r * 2.5), 0, 1);
       const agile = this.wtAgile || 1;                                       // a heavy top is slow to turn on its rival
-      const homing = TUNE.homing * aggr * near * agile * eager * (1 - (this.ixSteering || 0) * .8);
+      const pull = this.ptDrive || 1, homing = TUNE.homing * aggr * near * agile * eager * (1 - (this.ixSteering || 0) * .8) * pull;      // pull: a tip without grip cannot push a top along
       this.vx += ux * homing * dt; this.vy += uy * homing * dt;
       // lunge when lined up and in range
       if (this.ixLungeCd <= 0 && d > this.r + foe.r + 4 && d < innerR * 1.15) {
         const heading = speed > 1 ? (this.vx * ux + this.vy * uy) / speed : 0;
         if (heading > .25 || speed < 70) {
-          const push = TUNE.lunge * aggr * agile * (.75 + .25 * clamp(d / innerR, 0, 1));
+          const push = TUNE.lunge * aggr * agile * (.75 + .25 * clamp(d / innerR, 0, 1)) * pull;
           this.vx += ux * push; this.vy += uy * push;
           this.impactBoost = Math.max(this.impactBoost || 0, 34 * aggr);
           this.ixLunge = 1; this.ixStats.lunges++;
@@ -123,7 +123,7 @@
       const sx = v[0] / 100, sy = v[1] / 100, m = Math.min(1, mag(sx, sy));
       if (m < .05) return 0;
       const ux = sx / (mag(sx, sy) || 1), uy = sy / (mag(sx, sy) || 1);
-      const accel = TUNE.steer * m * (.55 + .45 * clamp((this.energy || 0) / 100, 0, 1)) * (this.skyJumpGhost ? .4 : 1);
+      const accel = TUNE.steer * m * (.55 + .45 * clamp((this.energy || 0) / 100, 0, 1)) * (this.skyJumpGhost ? .4 : 1) * (this.ptSteer || 1);
       this.vx += ux * accel * dt; this.vy += uy * accel * dt;
       const w = Math.abs(this.omega || 0);
       this.omega -= Math.sign(this.omega || 0) * Math.min(w, TUNE.steerCost * m * dt); this.spin = this.omega;
@@ -183,7 +183,7 @@
       const striking = src.ixLunge > .2, braced = dst.ixLunge > .2 && !striking;
       // the top that lunged leads with its blade: it hits harder and takes less back
       const heft = Math.pow((src.mass || 1) / (dst.mass || 1), TUNE.heft);       // the heavier one barely moves, the lighter one flies
-      const dv = impact * TUNE.knock * atk * guard * heft * (striking ? 1.3 : 1) * (dst.ixLunge > .2 ? .6 : 1);
+      const dv = impact * TUNE.knock * atk * guard * heft * (striking ? 1.3 : 1) * (dst.ixLunge > .2 ? .6 : 1) * (src.ptKit ? window.ArenaParts.blow(src, sx, sy) : 1) * (dst.ptKnock || 1);
       dst.vx += sx * dv; dst.vy += sy * dv;
       dst.impactBoost = Math.max(dst.impactBoost || 0, dv * .62);
       dst.tiltVel = (dst.tiltVel || 0) + dv * .0021 / (dst.tip?.stability || 1);

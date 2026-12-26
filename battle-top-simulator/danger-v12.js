@@ -33,7 +33,7 @@
     TUNE.low.forEach(([from, sec], i) => {
       const k = i ? 'dgLast' : 'dgLow';
       if (w >= from) { if (w > from + TUNE.calm) t[k] = 0; return; }
-      if (!(t[k] > 0)) { const q = Math.abs(t.angle * .618 + t.precession); t.dgMore = 1 + .16 * (q - Math.floor(q)); fx({ k: i ? 'last' : 'low', a: t }); if (i) addLog(`${t.c.name} 轉速將盡，軸心開始劇烈搖晃！`); } const q = t[k] / (sec * t.dgMore); if (q < 1) keep = Math.max(keep, from - (from - stop) * q); t[k] += dt;
+      if (!(t[k] > 0)) { const q = Math.abs(t.angle * .618 + t.precession); t.dgMore = (1 + .16 * (q - Math.floor(q))) * (t.ptLate || 1); fx({ k: i ? 'last' : 'low', a: t }); if (i) addLog(`${t.c.name} 轉速將盡，軸心開始劇烈搖晃！`); } const q = t[k] / (sec * t.dgMore); if (q < 1) keep = Math.max(keep, from - (from - stop) * q); t[k] += dt;
     });
     if (keep > w) spinTo(t, keep);
     reel(t, dt, clamp((TUNE.low[0][0] - Math.abs(t.omega)) / (TUNE.low[0][0] - stop), 0, 1));
