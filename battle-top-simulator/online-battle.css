@@ -119,3 +119,11 @@ body.phase-battle:not(.online-on) .online-box{display:none!important}
 .match-hint{display:block;color:#8c9bb8;font-size:12px}
 .match-cancel{margin-top:14px;min-height:44px;width:100%;border-radius:14px;border:1px solid #ffffff26;background:#ffffff0d;color:#eef4ff;font-weight:900;font-size:15px;cursor:pointer}
 .match-cancel[hidden]{display:none}
+
+/* whose is whose on the matching card */
+.match-who{display:flex;justify-content:center;gap:46px;margin:-2px 0 12px}
+.match-who b{width:104px;font-size:13px;font-weight:800;color:#aab4ca}
+.match-who .me{color:#03233a;background:#35c4ff;border-radius:9px;padding:3px 0 4px;box-shadow:0 0 0 1.5px #fff,0 0 16px #35c4ff77}
+.match-screen[data-side="r"] .match-who .me{background:#ff4f78;color:#3a0312;box-shadow:0 0 0 1.5px #fff,0 0 16px #ff4f7877}
+.match-screen[data-side="r"] .match-me{border-color:#ff5f86aa;box-shadow:0 0 30px #ff4f7855}
+.match-screen[data-side="r"] .match-foe{background:radial-gradient(circle,#123052,#060b16 70%);border-color:#4fcfff88;color:#9fe2ff;box-shadow:0 0 34px #4fcfff44}

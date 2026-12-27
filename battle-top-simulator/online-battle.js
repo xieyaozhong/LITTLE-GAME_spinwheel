@@ -1227,6 +1227,7 @@
       el.className = 'match-screen'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite');
       el.innerHTML = `<div class="match-card">
         <div class="match-duel"><canvas width="200" height="200" class="match-me"></canvas><span class="match-vs">VS</span><div class="match-foe"><span>?</span></div></div>
+        <div class="match-who"><b class="me">你</b><b>對手</b></div>
         <b class="match-title"></b><div class="match-sub"></div>
         <div class="match-bar"><i></i></div>
         <small class="match-hint"></small>
@@ -1254,6 +1255,7 @@
       if (!el || el.hidden) return;
       const left = Math.max(0, Math.ceil((SEEK_MS - (Date.now() - Match.t0)) / 1000));
       const foe = el.querySelector('.match-foe');
+      const red = mode === 'found' && isGuest(); el.dataset.side = red ? 'r' : 'b'; el.querySelector('.match-who .me').textContent = mode === 'seeking' ? '你' : red ? '你・紅方' : '你・藍方';
       if (mode === 'seeking') {
         el.querySelector('.match-title').textContent = '配對中';
         el.querySelector('.match-sub').textContent = Match.state === 'connecting' ? '正在連上配對伺服器…' : Match.peer ? '找到一位玩家，正在連線…' : `正在尋找線上對手… ${left}`;
@@ -1287,7 +1289,7 @@
   const UI = { applying: false, flashMsg: '', flashTimer: 0 };
   function buildUI() {
     const css = document.createElement('link');
-    css.rel = 'stylesheet'; css.href = 'online-battle.css?v=3';
+    css.rel = 'stylesheet'; css.href = 'online-battle.css?v=4';
     document.head.appendChild(css);
     const box = document.createElement('section');
     box.className = 'online-box'; box.id = 'onlineBox';

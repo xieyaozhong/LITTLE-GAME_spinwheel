@@ -40,6 +40,7 @@
     else if (t.skyJumpHeight > .05) { css = t.c.primary; r = .5; } else if (t.twinInheritancePulse > .05) { css = t.c.accent; r = u(t.twinInheritancePulse); }
     else if (t.chronoState && t.chronoState !== 'idle') { css = t.c.primary; r = .7; } else if (t.colossusSkillState && t.colossusSkillState !== 'idle') { css = t.c.primary; r = .5; } else if (t.relayBondSkillPulse > .05) { css = t.relayBondColor || t.c.primary; r = u(t.relayBondSkillPulse) * .8; }
     if (r < .1 && window.ArenaTraitLook) { const q = window.ArenaTraitLook(t); if (q) { css = q[0]; r = q[1]; } }
+    if (r < .1 && window.ArenaOwn?.is(t)) r = .34;                                    // one's own top in a match: its edges shine a little more
     v.rimCss = css; go('rim', r, 16, 6);
     go('glow', 1 + .9 * u(t.skillClashPulse) + (r > .4 ? .5 : 0), 14, 5);
     const foe = t.c?.adaptiveMorph || t.c?.phaseCloak ? (t.morphObservedTarget && !t.morphObservedTarget.out ? t.morphObservedTarget : nearestFoe(t)) : null;
