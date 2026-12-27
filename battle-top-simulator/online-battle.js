@@ -16,7 +16,7 @@
   const Det = window.ArenaDet;
   if (!Det || typeof window.arenaStepBattle !== 'function') return;
 
-  const VERSION = 'ob-20261227a';            // phones on different versions cannot play together
+  const VERSION = 'ob-20261227b';            // phones on different versions cannot play together
   const HZ = 120, ROOT = 'spinarena/v1/';
   const DELAY = [24, 90];                   // steps between a drag being sent and it taking effect on every phone: long enough for the message to reach the slowest player
   const MAX_FRAME = .25, MAX_STEPS = 32;    // a slow phone draws less often, but its battle keeps real time

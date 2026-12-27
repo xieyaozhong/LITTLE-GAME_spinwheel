@@ -87,6 +87,8 @@
     ['skyPouncer', 'thunderDrum', '雷霆跳馬', 'vault', 'thunder', '鼓面當跳床，越跳越高，帶著雷落下。'],
     ['chronoClockEmperor', 'sevenfoldSwordSovereign', '刻印連斬', 'vault', 'gear', '踏著齒輪躍起，三次落點排成一刻。']
   ].map(([a, b, name, kind, el, text], i) => ({ id: 'b' + (i + 1), no: i + 1, a, b, name, kind, el, text }));
+  // more pairs, and the joint moves they bring (bonds-v16.js)
+  function add(rows, kinds = {}) { Object.assign(K, kinds); for (const [a, b, name, kind, el, text] of rows) { const d = { id: 'b' + (LIST.length + 1), no: LIST.length + 1, a, b, name, kind, el, text, fresh: 1 }; LIST.push(d); pairs.set(a + '|' + b, d); pairs.set(b + '|' + a, d); } }
   // what a bond is made of: its light, its bright core, and the word for it
   const EL = {
     water: ['#4fc3ff', '#dff6ff', '水'], fire: ['#ff7430', '#ffe0a0', '火'], ice: ['#9fe4ff', '#ffffff', '冰'], wind: ['#6fe8c8', '#effff8', '風'], thunder: ['#ffd83a', '#eaf4ff', '雷'], earth: ['#d99a58', '#ffe6c0', '岩'], steel: ['#b8d0ee', '#ffffff', '鋼'],
@@ -163,7 +165,7 @@
       hit(R, nx, ny) { if (R.n !== 1) return; R.n = 2; strike(R, R.t, nx, ny, 118, { drain: 1.7, hop: 80 }); trail(R, R.f.x, R.f.y); }
     },
     tower: {
-      name: '疊擊', text: '夥伴跳到頭頂疊成一座塔，用兩顆的重量往前撞，最後再從上面砸下去。', max: 4.2, pw: 0.31, stick: 1,
+      name: '疊擊', text: '夥伴跳到頭頂疊成一座塔，用兩顆的重量往前撞，最後再從上面砸下去。', max: 4.2, pw: 0.31, stick: 1, seat: R => R.n < 9 ? R.t : null,
       from: R => ({ x: R.t.x, y: R.t.y }),
       start(R) { R.w = 1 + .30 * R.g.mass / R.t.mass; setMass(R.t, R.w); R.t.tiltVel += .5; },
       step(R, dt, T) {
@@ -288,7 +290,7 @@
       end(R) { R.t.mvSink = 0; R.t.mvGhost = 0; }
     },
     vault: {
-      name: '跳馬', text: '夥伴踩著它一次次彈上天空，連續三次從上面撲向對手。', max: 4, pw: 1.06, ctl: 0, stick: 1,
+      name: '跳馬', text: '夥伴踩著它一次次彈上天空，連續三次從上面撲向對手。', max: 4, pw: 1.06, ctl: 0, stick: 1, apart: () => true,
       from: R => ({ x: R.t.x, y: R.t.y }),
       start(R) { vaultUp(R, 0); },
       step(R, dt) {
@@ -302,7 +304,7 @@
   };
   const mid2 = R => ({ ...mid(R.t, R.g), r: 0, mass: (R.t.mass + R.g.mass) / 2 });
   const kickup = (o, v) => { o.impactBoost = Math.max(o.impactBoost, v - 218 - o.c.a * .95); o.mvSafe = Math.max(o.mvSafe || 0, .5); };   // it may go this fast now, and does not throw itself out
-  const sit = R => { const { t, g } = R; g.x = t.x; g.y = t.y; g.vx = t.vx; g.vy = t.vy; g.wtH = t.wtH + t.r * .60; g.wtV = 0; };
+  const sit = (R, o = R.t, up = 0) => { const { g } = R; g.x = o.x; g.y = o.y; g.vx = o.vx; g.vy = o.vy; g.wtH = o.wtH + o.r * .60 + up; g.wtV = 0; };
   function vaultUp(R, n) { const g = R.g; g.wtH = Math.max(g.wtH, 2); g.wtV = 390 + 24 * n; R.z = .60 + .036 * n; R.x = 0; R.a = Math.random() * TAU; part(R, 20 + n, { x: g.x, y: g.y }); }
   function blast(R, o, r, a, b, q) { const p = might(R), m = clamp(Math.pow((o.mass || 1.5) / 1.5, .35), .86, 1.2); if (shock(R.t, o.x, o.y, r, a * p * m, b * p * m, { ...q, drain: q.drain * p, id: 'bond', k: 'b:' + R.b.kind })) R.hits++; }
 
@@ -361,13 +363,13 @@
     if (!alive(R.f) || !tops.includes(R.f)) { const f = MV.rival(t); if (!f || !alive(f) || (f.bbAge ?? 9) < TUNE.after) return leave(R); R.f = f; }
     const f = R.f; t.ixDuel = 0; if (f.ixQuiet > 3) f.ixQuiet = 3; t.mvBigEnd = time; t.mvRest = Math.max(t.mvRest || 0, .25);
     if (R.ph === 'in') {                                                       // on its way: it aims for the place where it is needed by now
-      if (k.stick) R.p = { x: t.x + t.vx * .05, y: t.y + t.vy * .05 }; else if (R.T < R.fly * .7) R.p = inside(k.from(R), g.r + 6); brake(t, k.ctl === 0 ? .4 : 1.4, dt);
-      const left = Math.max(dt, R.fly - R.T); g.vx = (R.p.x - g.x) / left; g.vy = (R.p.y - g.y) / left; const top = k.stick ? t.r * .60 : 0; drift(R, dt);
+      const o = k.stick === 'f' ? f : t; if (k.stick) R.p = { x: o.x + o.vx * .05, y: o.y + o.vy * .05 }; else if (R.T < R.fly * .7) R.p = inside(k.from(R), g.r + 6); brake(t, k.ctl === 0 ? .4 : 1.4, dt);
+      const left = Math.max(dt, R.fly - R.T); g.vx = (R.p.x - g.x) / left; g.vy = (R.p.y - g.y) / left; const top = k.stick ? o.r * .60 : 0; drift(R, dt);
       if (R.T < R.fly && g.wtH > top) return; if (k.stick) { g.wtH = Math.max(g.wtH, top); g.wtV = 0; fx({ type: 'land', a: g, x: g.x, y: g.y, power: 230, mass: g.mass, first: false }); } g.vx *= .2; g.vy *= .2;
       R.ph = 'go'; R.T = 0; R.p = { x: g.x, y: g.y }; k.start?.(R); fx({ type: 'trait', k: 'bond', ph: 'go', a: t, g, b: f, bond: R.b, kind: R.b.kind, x: g.x, y: g.y }); return;
     }
     if (k.ctl !== 0) { t.mvCtl = 1; hold(t); t.mvSafe = Math.max(t.mvSafe, .5); } if (f.timeFrozenBy) return leave(R);
-    const done = k.step(R, dt, R.T) || R.T > k.max; drift(R, dt); if (R.b.kind === 'tower' && R.n < 9 && !done) sit(R); else if (R.b.kind !== 'vault') meet(R, dt); if (done) leave(R);
+    const done = k.step(R, dt, R.T) || R.T > k.max; drift(R, dt); const o = !done && k.seat?.(R); if (o) sit(R, o, k.buck?.(R) || 0); else if (!k.apart?.(R)) meet(R, dt); if (done) leave(R);
   }
   function step(dt) {
     if (!S.on) return; charge(0, dt); charge(1, dt);
@@ -386,6 +388,6 @@
 
   /* what the interface shows: null = this side has no bond */
   function view(i) { const d = side(i); if (!d) return null; const n = now(i), R = S.run; return { bond: d.bond, partner: d.cfg[1 - n], gauge: d.q / 100, ready: d.q >= 100, armed: !!d.armed, left: Math.max(0, TUNE.wait - d.full), old: n === 1, spent: n === 1 && !d.back, run: R && R.team === i ? R.ph : '', uses: d.uses }; }
-  window.ArenaBonds = { TUNE, LIST, TWIN, EL, KINDS: K, of, begin, off, step, press, view, state: S, guests };
+  window.ArenaBonds = { TUNE, LIST, TWIN, EL, KINDS: K, of, add, begin, off, step, press, view, state: S, guests, kit: { at, inside, bearing, part, might, strike, trail, mid, mid2, kickup, blast, sit } };
   document.documentElement.dataset.arenaBonds = 'v14';
 })();

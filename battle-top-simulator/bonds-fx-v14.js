@@ -151,6 +151,6 @@
     // and every joint blow brings the sound of what the pair is made of
     const Q = window.ArenaFXQueue; if (Q) { const push = Q.push; Q.push = function (...it) { for (const e of it) if (e && e.type === 'mvHit' && e.id === 'bond' && S.run && Snd.on) { try { made(S.run.b, Snd.panOf(e.x), clamp(e.dv / 90, .4, 1.2), .02); } catch (_) { } } return push.apply(this, it); }; }
   }
-  window.ArenaBondsFx = { stuff, css, lit, STUFF };
+  window.ArenaBondsFx = { stuff, css, lit, STUFF, FLOOR, OVER, PART, ring, both, stuffBit, lift, dir };
   document.documentElement.dataset.bondsFx = 'v14';
 })();
