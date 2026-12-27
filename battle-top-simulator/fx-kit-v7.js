@@ -53,7 +53,7 @@
   const actors = [];
   function actor(o) {
     if (!A3?.ok) return null; if (actors.length > (coarse ? 26 : 40)) { const i = actors.findIndex(a => !a.hold); actors.splice(max(0, i), 1); }
-    const a = { x: 300, y: 300, h: 0, s: 20, rot: 0, lean: 0, prec: 0, vx: 0, vy: 0, vh: 0, g: 0, vr: 0, vl: 0, age: 0, dur: 1, in: .08, out: .2, alpha: 1, holo: 0, glow: 1, layer: 'over', blend: '', rim: null, rimA: 0, pal: PALETTE(), floor: 'none', ...o }; actors.push(a); return a;
+    const a = { x: 300, y: 300, h: 0, s: 20, rot: 0, lean: 0, prec: 0, vx: 0, vy: 0, vh: 0, g: 0, vr: 0, vl: 0, age: 0, dur: 1, in: .08, out: .2, alpha: 1, holo: 0, glow: 1, layer: 'over', blend: '', rim: null, rimA: 0, pal: PALETTE(), floor: 'none', ...o }; if (!a.pal && !a.top) a.pal = PALETTE(); actors.push(a); return a;          // without colours one prop would keep everything else from being drawn
   }
   function stepActor(a, dt) {
     a.age += dt; if (a.step) a.step(a, dt); if (a.g) a.vh -= a.g * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.h += a.vh * dt; a.rot += a.vr * dt; a.lean += a.vl * dt;
