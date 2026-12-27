@@ -36,7 +36,7 @@
     const combo=host.querySelector('.combo-box');
     const ability=document.createElement('div');
     ability.className='combo-box colossus-ability';
-    ability.innerHTML='<strong>雙棒限定・鎮界重軀</strong>超大直徑與高慣量讓巨神更容易守住競技盤中央。它會原地躍起，以落點為中心依序釋放三道震波；也可能張開逆時針氣旋，依對手轉速與技能姿態改變牽引力。<div class="combo-tags"><span>重心回中</span><span>原地躍震</span><span>三連波前</span><span>逆潮氣旋</span></div>';
+    ability.innerHTML='<strong>雙棒限定・鎮界重軀</strong>一顆就占滿兩個位置，一步一步逼近對手。靠得太近，牠會收拳蓄力，一拳把陀螺打飛；也會躍起砸出三道震波，或張開逆時針氣旋。換了零件，腳步、震動和拳頭的輕重都會跟著變。<div class="combo-tags"><span>揮拳打飛</span><span>步步進逼</span><span>三連震波</span><span>逆潮氣旋</span></div>';
     if(combo)combo.insertAdjacentElement('afterend',ability);else host.appendChild(ability);
   };
 

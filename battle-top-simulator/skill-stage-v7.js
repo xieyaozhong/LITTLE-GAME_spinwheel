@@ -99,12 +99,12 @@
   /* contact: hot sparks along the blades, a flare, a soft pressure front; heavier hits bring the element in */
   let lastStrike = 0;
   function onHit(e) {
-    const a = e.a, b = e.b, tx = -e.uy, ty = e.ux, rel = e.rel || [0, 0], side = rel[0] * tx + rel[1] * ty >= 0 ? 1 : -1, base = atan2(ty * side, tx * side), n = e.tier === 3 ? 40 : e.tier === 2 ? 22 : 9, v = 70 + e.impact * .72, h = 9, r = a?.r || 22;
+    const own = window.ArenaAttackFx, a = e.a, b = e.b, tx = -e.uy, ty = e.ux, rel = e.rel || [0, 0], side = rel[0] * tx + rel[1] * ty >= 0 ? 1 : -1, base = atan2(ty * side, tx * side), n = own ? [0, 6, 13, 24][e.tier] : e.tier === 3 ? 40 : e.tier === 2 ? 22 : 9, v = 70 + e.impact * .72, h = 9, r = a?.r || 22;
     shower(e.x, e.y, h, base, 1.0, n, v * .4, v * 1.25, ['#fff3cf', '#ffc66a', '#ff8f3a'], .55, 1.4, 1.1); shower(e.x, e.y, h, base + PI, .9, n * .5, v * .25, v * .8, ['#fff3cf', '#ffb055'], .45, 1.2, .9);
     const k = [0, .55, .85, 1.25][e.tier], ph = rnd(TAU);
     if (window.ArenaImpact) window.ArenaImpact.blast(e.x, e.y - h * UP, r * k, base, e.tier); else scene({ dur: .09 + e.tier * .035, over(s) { const p = s.t / s.dur, q = 1 - p, L = r * 2.1 * k; ctx.globalCompositeOperation = 'lighter'; glow(e.x, e.y - h * UP, r * 1.5 * k * (.7 + p * .6), '#ffd08a', q); glow(e.x, e.y - h * UP, r * .7 * k, '#ffffff', q); ctx.translate(e.x, e.y - h * UP); ctx.rotate(base); ctx.fillStyle = rgba('#ffffff', q); for (const [l, w, d] of [[L, r * .09, 0], [L * .5, r * .07, PI / 2]]) { ctx.save(); ctx.rotate(d); ctx.beginPath(); ctx.moveTo(-l, 0); ctx.lineTo(0, -w); ctx.lineTo(l, 0); ctx.lineTo(0, w); ctx.fill(); ctx.restore(); } } });
     if (e.tier >= 2) { front(e.x, e.y, r * .3, r * (1.3 + e.tier * .5), '#ffe2b0', .26 + e.tier * .05, .24, .5); dustRing(e.x, e.y, 4, 60 + e.tier * 22, e.tier * 4, '#9aa9bf', .20, .55); }
-    if (e.tier === 3) {
+    if (own) own.hit(e); else if (e.tier === 3) {
       const A = a && b ? (abs(a.vx * e.ux + a.vy * e.uy) + (a.c.a || 0) * .6 >= abs(b.vx * e.ux + b.vy * e.uy) + (b.c.a || 0) * .6 ? a : b) : a, B = A === a ? b : a, dir = atan2(e.uy, e.ux) + (A === a ? 0 : PI);
       if (A && now() - lastStrike > .18) { lastStrike = now(); strike(A, B, e.x, e.y, dir, clamp(e.impact / 330, .75, 1.35)); }
     }
@@ -113,18 +113,19 @@
   /* ======================================== dashes and floor contact ======================================== */
   const riding = new WeakMap();
   function dashFx(e) {
-    const t = e.a; if (!t || riding.has(t)) return; riding.set(t, 1); let emit = 0, off = 0, hot = 0; const el = elem(t), P = t.c.primary;
+    const t = e.a, own = window.ArenaAttackFx; if (!t || riding.has(t)) return; own?.charge(t, 'rail'); riding.set(t, 1); let emit = 0, off = 0, hot = 0; const el = elem(t), P = t.c.primary;
     scene({ dur: 2.2, step(s, dt) {
       if (!alive(t)) { s.t = 9; return; } const on = t.ctRide > 0; if (on) { off = 0; hot = 1; } else { off += dt; hot = max(0, 1 - off / .45); } if (off > .45) { s.t = 9; return; }
       emit += dt * (on ? 75 : 40); const v = hypot(t.vx, t.vy) || 1, ux = t.vx / v, uy = t.vy / v, back = t.r * .85, bx = t.x - ux * back, by = t.y - uy * back;
       while (emit > 1) { emit--; if (on) { const cx = t.x - W / 2, cy = t.y - H / 2, d = hypot(cx, cy) || 1; spark(t.x + rnd(-3, 3), t.y + t.r * .12, 1, -ux * rnd(60, 190) - cx / d * rnd(-30, 70), -uy * rnd(60, 190) - cy / d * rnd(-30, 70), rnd(40, 150), rnd() < .5 ? '#ffd27a' : '#ff9b3a', rnd(.3, .6), rnd(1, 1.9)); }
-        if (rnd() < .5) { if (el === 'fire' || el === 'meteor') { puff(bx, by, 6, -ux * 40, -uy * 40, rnd(7, 12), el === 'fire' ? (rnd() < .5 ? '#ff5a1f' : '#ffb347') : '#b05cff', .34, .7, 1.3, true); if (rnd() < .4) flutter('ember', bx, by, 6, -ux * 50, -uy * 50, rnd(30, 80), 2, el === 'fire' ? '#ff9a3a' : '#e59bff', .7); } else if (el === 'water') spark(bx, by, 3, -ux * 60 + rnd(-60, 60), -uy * 60 + rnd(-60, 60), rnd(80, 170), WATER[0], .5, 2.2, .5); else if (el === 'wind') { if (rnd() < .3) flutter('feather', bx, by, 10, -ux * 60, -uy * 60, 40, rnd(4, 6), rnd() < .5 ? P : t.c.accent, 1.2); } else if (el === 'bolt' && rnd() < .35) bolt(t.x, t.y, 8, bx + rnd(-24, 24), by + rnd(-24, 24), 0, '#a884ff', .1, 1.2); else if (el === 'leaf' && rnd() < .4) flutter('leaf', bx, by, 8, -ux * 50, -uy * 50, 40, 4, '#8fbf5a', 1.2); else puff(bx, by, 4, -ux * 30, -uy * 30, rnd(5, 9), P, .30, .45, 1.4, true); } }
+        if (!own && rnd() < .5) { if (el === 'fire' || el === 'meteor') { puff(bx, by, 6, -ux * 40, -uy * 40, rnd(7, 12), el === 'fire' ? (rnd() < .5 ? '#ff5a1f' : '#ffb347') : '#b05cff', .34, .7, 1.3, true); if (rnd() < .4) flutter('ember', bx, by, 6, -ux * 50, -uy * 50, rnd(30, 80), 2, el === 'fire' ? '#ff9a3a' : '#e59bff', .7); } else if (el === 'water') spark(bx, by, 3, -ux * 60 + rnd(-60, 60), -uy * 60 + rnd(-60, 60), rnd(80, 170), WATER[0], .5, 2.2, .5); else if (el === 'wind') { if (rnd() < .3) flutter('feather', bx, by, 10, -ux * 60, -uy * 60, 40, rnd(4, 6), rnd() < .5 ? P : t.c.accent, 1.2); } else if (el === 'bolt' && rnd() < .35) bolt(t.x, t.y, 8, bx + rnd(-24, 24), by + rnd(-24, 24), 0, '#a884ff', .1, 1.2); else if (el === 'leaf' && rnd() < .4) flutter('leaf', bx, by, 8, -ux * 50, -uy * 50, 40, 4, '#8fbf5a', 1.2); else puff(bx, by, 4, -ux * 30, -uy * 30, rnd(5, 9), P, .30, .45, 1.4, true); } }
       s.tr = s.tr || []; s.tr.push([t.x, t.y, 7]); if (s.tr.length > 16) s.tr.shift(); s.hot = hot;
-    }, over(s) { if (!s.tr || s.tr.length < 3) return; ctx.globalCompositeOperation = 'lighter'; const n = s.tr.length; for (let i = 1; i < n; i++) { const q = i / n, a = s.tr[i - 1], b = s.tr[i]; ctx.lineCap = 'round'; const f = 1 - q * q * q * q; ctx.strokeStyle = rgba(P, q * q * .42 * f * s.hot); ctx.lineWidth = t.r * 1.4 * q; ctx.beginPath(); ctx.moveTo(a[0], a[1] - 2.6); ctx.lineTo(b[0], b[1] - 2.6); ctx.stroke(); ctx.strokeStyle = rgba('#ffffff', q * q * .5 * f * s.hot); ctx.lineWidth = t.r * .30 * q; ctx.stroke(); } }, end() { riding.delete(t); } });
+    }, over(s) { if (own || !s.tr || s.tr.length < 3) return; ctx.globalCompositeOperation = 'lighter'; const n = s.tr.length; for (let i = 1; i < n; i++) { const q = i / n, a = s.tr[i - 1], b = s.tr[i]; ctx.lineCap = 'round'; const f = 1 - q * q * q * q; ctx.strokeStyle = rgba(P, q * q * .42 * f * s.hot); ctx.lineWidth = t.r * 1.4 * q; ctx.beginPath(); ctx.moveTo(a[0], a[1] - 2.6); ctx.lineTo(b[0], b[1] - 2.6); ctx.stroke(); ctx.strokeStyle = rgba('#ffffff', q * q * .5 * f * s.hot); ctx.lineWidth = t.r * .30 * q; ctx.stroke(); } }, end() { riding.delete(t); } });
   }
   function onEvent(e, call, throttle) {
     if (e.type === 'trait' || (e.type[0] === 'm' && e.type[1] === 'v')) { try { window.ArenaMovesFx?.event(e, call, throttle); } catch (err) { console.error(err); } return true; }
     if (e.type === 'hit') { onHit(e); if (e.tier === 3 && throttle('heavy', 1500)) call('重擊！', e.x, e.y - 40, '#ffe08a', 1); return true; }
+    if (e.type === 'lunge' && window.ArenaAttackFx) { window.ArenaAttackFx.charge(e.a, 'lunge'); return true; }
     if (e.type === 'tick') { shower(e.x, e.y, 9, atan2(e.ux, -e.uy), 1.4, 5, 60, 190, ['#fff3cf', '#ffc66a'], .4, 1.1); return true; }
     if (e.type === 'scrape') { shower(e.x, e.y, 1, atan2(-e.uy, -e.ux), .7, 2, 40, 130, ['#ffd27a', '#ff9b3a'], .35, 1, .7); return true; }
     if (e.type === 'dash') { dashFx(e); front(e.x, e.y, 6, e.a.r * 2.2, '#ffcf6a', .35, .2, .6); if (throttle('dash' + (e.a.index || 0), 2600)) call('衝軌！', e.x, e.y - 36, '#ffd27a', .9); return true; }

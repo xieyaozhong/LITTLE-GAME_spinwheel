@@ -203,8 +203,8 @@
     const dx = b.x - a.x, dy = b.y - a.y, d = mag(dx, dy), min = a.r + b.r;
     const touching = d > 0 && d < min + .5;
     const rivals = teamOf(a) !== teamOf(b);
-    let vn0 = 0, ux = 0, uy = 0;
-    if (touching) { ux = dx / d; uy = dy / d; vn0 = (b.vx - a.vx) * ux + (b.vy - a.vy) * uy; }
+    let vn0 = 0, ux = 0, uy = 0, into = null;
+    if (touching) { ux = dx / d; uy = dy / d; vn0 = (b.vx - a.vx) * ux + (b.vy - a.vy) * uy; if (vn0 < -40) into = [a.vx * ux + a.vy * uy, -b.vx * ux - b.vy * uy, a.ixLunge || 0, b.ixLunge || 0]; }   // who brought the speed: for the eyes only
     // a lunging top's blade takes the hit on its edge: part of the burst damage it would get is shed
     const wasBurstA = !!a.burst, wasBurstB = !!b.burst;
     previousCollide(a, b);
@@ -230,7 +230,7 @@
       for (const t of [a, b]) if (t.ixStats) { t.ixStats.clashes++; if (impact > t.ixStats.maxImpact) t.ixStats.maxImpact = impact; }
       if (tier === 3) { const strong = (a.ixLunge || 0) >= (b.ixLunge || 0) ? a : b; if (strong.ixStats) strong.ixStats.heavy++; }
       fx({ type: 'hit', a, b, x: a.x + ux * a.r, y: a.y + uy * a.r, ux, uy, impact, tier, dv,
-        rel: [(b.vx - a.vx), (b.vy - a.vy)], spinA: Math.sign(a.omega || 0), spinB: Math.sign(b.omega || 0) });
+        rel: [(b.vx - a.vx), (b.vy - a.vy)], spinA: Math.sign(a.omega || 0), spinB: Math.sign(b.omega || 0), into });
     }
     spinSteal(a, b, impact, frames);
     if (frames >= TUNE.grindFrames) {

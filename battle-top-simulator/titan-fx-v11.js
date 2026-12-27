@@ -35,6 +35,11 @@
     else if (t.gtRest > 0 && t.gtRage) { const q = clamp(t.gtRest / .95, 0, 1), o = q > .25 ? 1 : q * 4; L = [-.72 * o + shiver(.03), .62 * o, 0]; R = [-.72 * o - shiver(.03), .62 * o, 0]; nod = -.34 * o; dx = shiver(.012); quick = 18; }
     else if (t.mvPh && t.mvId === 'palm') { const s = t.mvShots.find(q => q.k === 'palm'), hit = s && s.age >= s.down; R = hit ? slam.slice() : [-1.22, .05, 0]; if (s && !hit && s.age > s.down - .12) R[0] = lerp(-1.22, .26, (s.age - s.down + .12) / .12); quick = hit || s && s.age > s.down - .12 ? 60 : 10; nod = hit ? .16 : -.10; L = [.10, .10, 0]; }
     else if (t.mvPh && t.mvId === 'steles') { const T2 = t.mvPh === 2 ? t.mvT : -1; if (T2 < 1.75) { const q = T2 < 0 ? clamp(t.mvT / .5, 0, 1) : 1; L = [-.30 * q + shiver(.012), .46 * q, 0]; R = [-.30 * q - shiver(.012), .46 * q, 0]; } else if (T2 < 2.17) { L = high.slice(); R = high.slice(); quick = 11; nod = -.12; } else { L = slam.slice(); R = slam.slice(); quick = 60; nod = .18; } }
+    else if (t.gtF && !t.mvPh) {                                                                             // 揮拳: the shoulder goes back, the whole body turns into it, the arm shoots out
+      const F = TUNE.fist, a = t.gtFt, s = t.gtFs; let A, B = [-.20, .02, .10]; if (t.gtF === 1) { const q = smooth(clamp(a / t.gtFw / .6, 0, 1)); A = [-.46 * q, .16 * q, -.34 * q + shiver(.012 * q)]; quick = 15; dx = -.09 * q; nod = .06; up = -.03 * q; }
+      else if (t.gtF === 2) { const q = clamp(a / F.swing, 0, 1); A = [lerp(-.40, -.02, q), lerp(.16, -.05, q), lerp(-.34, .74, q * q)]; quick = 95; dx = .16 * q; nod = .10; }
+      else { const q = smooth(clamp((a - .15) / .36, 0, 1)); A = [lerp(-.02, .04, q), lerp(-.05, .02, q), lerp(.74, 0, q)]; B = [lerp(-.20, .03, q), .02, lerp(.10, 0, q)]; quick = 26; dx = .16 * (1 - q); nod = .10 * (1 - q); if (!t.gtFn) nod += .10 * sin(min(1, a / .5) * PI); } if (s > 0) { R = A; L = B; } else { L = A; R = B; }
+    }
     else if (!(t.gtRest > 0) && !t.mvPh) {                                                                    // walking: the fist that comes next goes up, falls, and stays down for a moment
       const per = TUNE.stride[t.gtRage ? 1 : 0], q = 1 - clamp(t.gtT / per, 0, 1), next = t.gtN + 1 & 1 ? 1 : -1, up1 = q < .34 ? 0 : q < .84 ? smooth((q - .34) / .44) : 1, dn = q > .88 ? pow((q - .88) / .12, 2) : 0;
       const a = [lerp(lerp(.02, -.92, up1), .27, dn), lerp(0, .08, up1) * (1 - dn), -.04 * up1 * (1 - dn)], b = q < .24 && t.gtN ? slam.slice() : lerp3(slam, [.03, 0, 0], smooth((q - .24) / .3)); if (next > 0) { R = a; L = b; } else { L = a; R = b; } quick = q > .86 || q < .2 ? 55 : 16;
@@ -49,6 +54,7 @@
     if (!isTitan(t)) return; const g = lookOf(t); v.state.gtLook = g; if (t.timeFrozenBy) return;
     const f = foeOf(t), palm = t.mvShots?.find(s => s.k === 'palm'), leap = t.colossusSkillState === 'quakeLeap', a = palm ? atan2(palm.y - t.y, palm.x - t.x) : f ? atan2(f.y - t.y, f.x - t.x) : g.head, near = f ? clamp(hypot(f.x - t.x, f.y - t.y) / (t.r * 1.2), .15, 1) : 1;
     g.head = turn(g.head + turn(a - g.head) * (1 - exp(-6.5 * near * dt))); g.body = turn(g.body + turn(g.head - g.body) * (1 - exp(-(leap ? 5 : 2.6) * near * dt))); const o = turn(g.head - g.body), m = .85; if (abs(o) > m) g.body = turn(g.head - m * Math.sign(o));
+    if (t.gtF && running) { const F = TUNE.fist, q = t.gtF === 1 ? .62 * smooth(clamp(t.gtFt / t.gtFw / .7, 0, 1)) : t.gtF === 2 ? lerp(.62, -.52, clamp(t.gtFt / F.swing, 0, 1)) : -.52 * (1 - smooth(clamp((t.gtFt - .16) / .34, 0, 1))); g.head = turn(g.head + turn(t.gtFa - g.head) * (1 - exp(-10 * dt))); g.body = turn(g.body + turn(t.gtFa + q * t.gtFs - g.body) * (1 - exp(-(t.gtF === 2 ? 90 : 13) * dt))); }
     g.fury += ((t.gtRage ? 1 : 0) - g.fury) * (1 - exp(-4 * dt)); g.puls = max(0, g.puls - dt * 2.2); v.rimCss = css(t); v.rim = .012 + .10 * g.fury + .04 * g.puls; pose(t, g, dt);
   };
   // how much of it is to be seen while it comes down, and the shadow that tells where
@@ -64,6 +70,10 @@
   const pic = new Image(), PICS = { giant: [0, 1.86], palm: [1, 1.42], fist: [2, 1.30] }; let asked = false; const fetchPic = () => { if (!asked) { asked = true; pic.src = 'titan-flat-v11.webp?v=1'; } return pic; };
   function flatPic(name, r, a = 1) { fetchPic(); if (!pic.complete || !pic.naturalWidth) return false; const [i, half] = PICS[name], s = pic.naturalHeight, R = r * half; ctx.save(); ctx.globalAlpha *= a; ctx.drawImage(pic, i * s, 0, s, s, -R, -R, R * 2, R * 2); ctx.restore(); return true; }
   GT.flatPicture = fetchPic; addEventListener('load', () => setTimeout(() => { if (!solid()) fetchPic(); }, 1500));
+  function flatPunch(t) {
+    if (!t.gtF || t.gtF > 3) return; const F = TUNE.fist, a = t.gtFa, s = t.gtFs, q = t.gtF === 1 ? -smooth(clamp(t.gtFt / t.gtFw / .7, 0, 1)) : t.gtF === 2 ? lerp(-1, 1, clamp(t.gtFt / F.swing, 0, 1)) : 1 - smooth(clamp((t.gtFt - .16) / .34, 0, 1)); if (t.gtF === 3 && q <= .02) return;
+    const x = q < 0 ? lerp(1.05, .72, -q) : lerp(1.05, 1.92, q), y = q < 0 ? lerp(.86, 1.10, -q) : lerp(.86, .06, q), c = cos(a), n = sin(a); ctx.save(); ctx.translate(t.x + t.r * (c * x - n * y * s), t.y + t.r * (n * x + c * y * s)); ctx.rotate(a + (q < 0 ? s * .3 * -q : -s * .18 * q)); if (s < 0) ctx.scale(1, -1); if (!flatPic('fist', t.r * (.36 + .10 * abs(q)))) { ctx.fillStyle = '#5b5276'; ctx.strokeStyle = '#d8b45c'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, t.r * .34, 0, TAU); ctx.fill(); ctx.stroke(); } ctx.restore();
+  }
   function flatGiant(t) {
     const g = lookOf(t), h = H(t), v7 = !!Q()?.scaleAt, k = v7 ? Q().scaleAt(t, h) : 1 + min(2.4, h / 250), y = t.y - (v7 ? Q().riseAt(t, h) : min(h, 140) * .6 + max(0, h - 140) * .16), a = GT.seen(t, h) ?? 1; if (a <= .01) return;
     ctx.save(); ctx.globalAlpha = a; if (h > 16) { ctx.save(); ctx.translate(t.x, y); ctx.scale(k, k); ctx.translate(-t.x, -t.y); try { (Q().flat || Q().render)(ctx, t, {}); } finally { ctx.restore(); } }
@@ -82,7 +92,7 @@
   }
   const prevFx = drawEffects;
   drawEffects = function () {
-    try { const G = giants(); if (G.length) { if (solid()) Q()?.drawTall?.(ctx); else for (const t of G) { flatGiant(t); flatFist(t); } for (const t of G) eyes(t); } } catch (e) { console.error(e); }
+    try { const G = giants(); if (G.length) { if (solid()) Q()?.drawTall?.(ctx); else for (const t of G) { flatGiant(t); flatFist(t); flatPunch(t); } for (const t of G) eyes(t); } } catch (e) { console.error(e); }
     return prevFx.apply(this, arguments);
   };
 
@@ -112,17 +122,31 @@
       // the floor goes dark and sinks: wide, soft, and deepest right under it
       const R = t.r + TUNE.field.R[t.gtRage ? 1 : 0] * .92, a = (.62 + .08 * g.fury + .14 * g.puls) * up, G = ctx.createRadialGradient(t.x, t.y, t.r * .7, t.x, t.y, R); G.addColorStop(0, `rgba(4,1,12,${a})`); G.addColorStop(.42, `rgba(5,2,15,${a * .60})`); G.addColorStop(.8, `rgba(6,2,16,${a * .20})`); G.addColorStop(1, 'rgba(6,2,16,0)'); ctx.fillStyle = G; ctx.beginPath(); ctx.arc(t.x, t.y, R, 0, TAU); ctx.fill();
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 3; i++) { const q = 1 - (T * (.34 + .22 * g.fury) + i / 3) % 1, e = t.r * 1.02 + (R - t.r) * q; ctx.strokeStyle = rgba(C, (1 - q) * min(1, q * 5) * (.15 + .16 * g.fury) * up); ctx.lineWidth = 1 + 2.4 * (1 - q); ctx.beginPath(); ctx.arc(t.x, t.y, e, 0, TAU); ctx.stroke(); } ctx.restore();
-      ctx.save(); gaze(t); ctx.restore(); ctx.save(); stones(t, 0); ctx.restore();
+      ctx.save(); gaze(t); ctx.restore(); ctx.save(); stones(t, 0); ctx.restore(); if (t.gtF === 1 || t.gtF === 2) { ctx.save(); aim(t); ctx.restore(); }
       // the fists throw their own shadows, darker the lower they are
       if (solid()) for (const k of [1, -1]) { const q = arm(g, k)[0], h = clamp((.27 - q) / 1.4, 0, 1), [x, y] = fist(t, k, 1.10 - .35 * h, .88), o = t.r * h * .55, w = t.r * (.36 + .22 * h), G2 = ctx.createRadialGradient(x + o, y + o, 0, x + o, y + o, w); G2.addColorStop(0, `rgba(2,1,8,${.66 * (1 - .55 * h) * up})`); G2.addColorStop(.6, `rgba(2,1,8,${.42 * (1 - .55 * h) * up})`); G2.addColorStop(1, 'rgba(2,1,8,0)'); ctx.fillStyle = G2; ctx.beginPath(); ctx.arc(x + o, y + o, w, 0, TAU); ctx.fill(); }
     }
     // its three shock waves run through the floor: a dark trough behind a bright crest
     for (const w of t.colossusShockwaves || []) { if (!(w.age >= 0) || !(w.radius > 4)) continue; const k = clamp(w.pulse ?? 1, 0, 1), b = 20 + 12 * k, R = w.radius, G = ctx.createRadialGradient(w.x, w.y, max(0, R - b * 1.7), w.x, w.y, R + b * .5); G.addColorStop(0, 'rgba(3,1,10,0)'); G.addColorStop(.52, `rgba(3,1,10,${.62 * k})`); G.addColorStop(.70, rgba(C, .50 * k)); G.addColorStop(.80, `rgba(255,248,232,${.92 * k})`); G.addColorStop(1, rgba(C, 0)); ctx.fillStyle = G; ctx.beginPath(); ctx.arc(w.x, w.y, R + b * .5, 0, TAU); ctx.arc(w.x, w.y, max(0, R - b * 1.7), 0, TAU, true); ctx.fill(); if (!reduced && k > .1) for (let i = 0; i < 2; i++) { const a = rnd(TAU); if (hypot(w.x + cos(a) * R - W / 2, w.y + sin(a) * R - H0 / 2) < outerR) puff(w.x + cos(a) * R, w.y + sin(a) * R, 2, cos(a) * 50, sin(a) * 50, rnd(6, 11), DUST, .55, .30); } }
   };
+  /* where the fist will strike: a piece of the floor lights up from the giant outwards. Whoever leaves it in time is not hit */
+  function aim(t) {
+    const F = TUNE.fist, q = t.gtF === 2 ? 1 : clamp(t.gtFt / t.gtFw, 0, 1), a = t.gtFa, r0 = t.r * .9, r1 = t.r + F.reach + 20, R = lerp(r0, r1, easeOut(q)), hot = t.gtRage ? '#ff3c1a' : '#ff8a3c', lock = t.gtF === 2 || t.gtFw - t.gtFt < F.lock;
+    const path = (A, B) => { ctx.beginPath(); ctx.arc(t.x, t.y, B, a - F.arc, a + F.arc); ctx.arc(t.x, t.y, A, a + F.arc, a - F.arc, true); ctx.closePath(); }, G = ctx.createRadialGradient(t.x, t.y, r0, t.x, t.y, r1); G.addColorStop(0, rgba(hot, .10 + .30 * q)); G.addColorStop(1, rgba(hot, .04 + .26 * q)); path(r0, R); ctx.fillStyle = G; ctx.fill();
+    ctx.globalCompositeOperation = 'lighter'; path(r0, r1); ctx.strokeStyle = rgba(lock ? '#fff1c8' : hot, .35 + .55 * q); ctx.lineWidth = lock ? 3 : 1.8; if (!lock) { ctx.setLineDash([9, 7]); ctx.lineDashOffset = -now() * 70; } ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = rgba('#ffe2b0', .75 * q); ctx.lineWidth = 2.6; ctx.lineCap = 'round'; for (let i = 0; i < 3; i++) { const o = (now() * 2.2 + i / 3) % 1, x = lerp(r0, r1 - 8, o), w = 9 + 6 * o; ctx.globalAlpha = sin(o * PI) * (.4 + .6 * q); ctx.beginPath(); ctx.moveTo(t.x + cos(a) * x - sin(a) * w, t.y + sin(a) * x + cos(a) * w); ctx.lineTo(t.x + cos(a) * (x + 11), t.y + sin(a) * (x + 11)); ctx.lineTo(t.x + cos(a) * x + sin(a) * w, t.y + sin(a) * x - cos(a) * w); ctx.stroke(); } ctx.globalAlpha = 1;
+  }
+  // a top that flies from its fist drags the air along
+  function flight(f) {
+    const v = hypot(f.vx || 0, f.vy || 0); if (v < 80 || f.dgRim > 0) return; const a = atan2(f.vy, f.vx), q = clamp(v / 320, .3, 1.2), y = f.y - (Q()?.riseAt ? Q().riseAt(f, H(f)) : 0), c = cos(a), s = sin(a), T = now(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (let i = 0; i < 7; i++) { const o = (i - 3) / 3, L = f.r * (2.2 + 3.4 * q) * (1 - .55 * abs(o)) * (.75 + .25 * sin(T * 47 + i * 2.1)), x0 = f.x - c * f.r * .7 - s * o * f.r * .95, y0 = y - s * f.r * .7 + c * o * f.r * .95, G = ctx.createLinearGradient(x0, y0, x0 - c * L, y0 - s * L); G.addColorStop(0, rgba(i & 1 ? '#ffd9a0' : '#ffffff', .85 * q)); G.addColorStop(1, 'rgba(255,170,90,0)'); ctx.strokeStyle = G; ctx.lineWidth = 3.4 - 1.6 * abs(o); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 - c * L, y0 - s * L); ctx.stroke(); }
+    ctx.strokeStyle = `rgba(255,240,214,${.75 * q})`; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(f.x + c * 3, y + s * 3, f.r * 1.45, a - .95, a + .95); ctx.stroke();
+  }
   /* the rival under its weight: it trembles, and the air itself seems to press down on it */
   const shook = new WeakMap();
   ABOVE[KEY] = t => {
     if (H(t) < 60) { ctx.save(); stones(t, 1); ctx.restore(); } const C = t.gtRage ? '#ff9a6a' : '#cdb8ff', T = now();
+    for (const f of tops) if (f.gtFlung > time && teamOf(f) !== teamOf(t) && alive(f)) { ctx.save(); flight(f); ctx.restore(); }
     for (const f of tops) {
       const p = f.gtPress || 0; if (teamOf(f) === teamOf(t) || !alive(f) || p < .12) continue; const ms = performance.now(); if (p > .25 && !reduced && ms - (shook.get(f) || 0) > 70) { shook.set(f, ms); const a = rnd(TAU); I?.rattle?.(f, cos(a), sin(a), .35 + 1.25 * p, .06); }
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; for (let i = 0; i < 7; i++) { const q = (T * (1.5 + .25 * (i % 3)) + i * .371) % 1, a = i * 2.4, x = f.x + cos(a) * f.r * (.35 + .75 * ((i * .37) % 1)), y1 = f.y + sin(a) * f.r * .5 - (1 - q) * 62 - 4, L = 9 + 13 * p; ctx.strokeStyle = rgba(C, sin(q * PI) * .62 * p); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y1 - L); ctx.lineTo(x, y1); ctx.stroke(); } ctx.restore();
@@ -136,7 +160,7 @@
   const buzz = p => { if (reduced || !navigator.vibrate || window.ArenaSound && !window.ArenaSound.on) return; try { navigator.vibrate(p); } catch (_) { } };
 
   TRAIT.titanStep = (t, f, e) => {
-    const g = lookOf(t), k = e.n & 1 ? 1 : -1, [x, y] = fist(t, k), near = clamp(e.near || 0, 0, 1), F = foeOf(t); g.puls = 1; arm(g, k)[0] = .27;
+    const g = lookOf(t), k = e.n & 1 ? 1 : -1, [x, y] = fist(t, k), near = clamp(e.near || 0, 0, 1), F = foeOf(t); g.puls = 1; arm(g, k)[0] = .27; if (e.both) { arm(g, -k)[0] = .27; const [x2, y2] = fist(t, -k); dustRing(x2, y2, t.r * .22, 74 + 40 * near, N(9), DUST, .34, .75); scars(x2, y2, 6, 22); front(t.x, t.y, t.r * .8, t.r * 3.6, '#ffe2b0', .5, .16, .9); }
     dustRing(x, y, t.r * .22, 74 + 40 * near, N(9), DUST, .34, .75); front(x, y, 6, 74 + 46 * near, e.rage ? '#ffb08a' : '#cbb6ff', .46, .18, .85); shower(x, y, 3, 0, TAU, N(9), 50, 190, ['#fff3d2', '#ffd08a', css(t)], .45, 1.2, .8); if (solid() && !reduced) rocks(x, y, 2, .55, PALETTE(STONE), 70, 150);
     scars(x, y, 5, 15 + 10 * near); heavy(x, y, 6.5 + 6 * near, .004 + .006 * near, .010 + .014 * near); quake(1.5 + 2.5 * near); I?.rattle?.(t, 0, 1, 1.6, .06); if (near > .35) buzz(floor(10 + 16 * near)); if (near > .55 && F) look(t, F, 760, 2.2);
   };
@@ -157,8 +181,28 @@
     screen.red = 1;
   };
   TRAIT.titanPress = (t, f, e, call, throttle) => { const b = e.b; if (b && (!throttle || throttle('press', 2600))) word('威壓', b.x, b.y - b.r * 1.9, t.gtRage ? '#ffb08a' : '#d9c8ff', 1.05, 1); };
+  /* ---------- 揮拳 ---------- */
+  const punch = (t, x = 1.12, y = .86) => { const g = lookOf(t), k = t.gtFs, A = arm(g, k); return fist(t, k, x + (A[2] || 0) + (g.dx || 0), y); };
+  TRAIT.titanWind = (t, f, e) => {
+    const C = t.gtRage ? '#ff7a3a' : '#ffc27a', dur = e.dur || .5, n = t.gtFs; let last = 0; look(t, foeOf(t), 1100, 1.95);
+    scene({ dur, over(s) { if (!alive(t) || t.gtF !== 1 || t.gtFs !== n) return; const p = s.t / s.dur, [x, y] = punch(t); ctx.globalCompositeOperation = 'lighter'; glow(x, y, t.r * (.35 + .45 * p), C, .25 + .55 * p); ctx.lineCap = 'round'; for (let i = 0; i < 3; i++) { const o = (p * 2.4 + i / 3) % 1, r = t.r * lerp(1.05, .28, o); ctx.strokeStyle = rgba(i ? C : '#ffffff', .85 * sin(o * PI) * p); ctx.lineWidth = 3 - 1.4 * o; const b = i * 2.1 + s.t * 5; ctx.beginPath(); ctx.arc(x, y, r, b, b + 2.2); ctx.stroke(); } if (!reduced && s.t - last > .05) { last = s.t; const b = rnd(TAU), d = t.r * rnd(.5, .9); flutter('ember', x + cos(b) * d, y + sin(b) * d, 4, -cos(b) * 70, -sin(b) * 70, 20, rnd(1.2, 2.2), C, .35); } } });
+  };
+  TRAIT.titanSwing = (t, f, e) => { const a = t.gtFa, s = t.gtFs, C = t.gtRage ? '#ff8a4a' : '#ffe0b0', r = t.r; for (let i = 0; i < 3; i++) X.slash(t.x, t.y, 16 + i * 6, r * (1.42 + i * .26), a + s * (1.35 - i * .12), a + s * (.42 - i * .10), r * (.045 + i * .012), i === 1 ? '#ffffff' : C, .22); kick(cos(a), sin(a), 6, s * .006, .01); dustRing(t.x - cos(a) * r * .5, t.y - sin(a) * r * .5, r * .5, 90, N(8), DUST, .28, .6); };
+  TRAIT.titanFist = (t, f, e) => {
+    const b = e.b, a = atan2(e.uy, e.ux), x = e.x, y = e.y, C = css(t), r = t.r; lookOf(t).puls = 1; const g = arm(lookOf(t), t.gtFs); g[2] = .74; g[0] = -.02;
+    slow(230, .035, 420); kick(e.ux, e.uy, 27, t.gtFs * .020, .075); quake(16); buzz([70, 20, 60]); flash(x, y, r * 1.5, '#fff0d0', .24); flash(x, y, r * .8, '#ffffff', .16);
+    front(x, y, 8, r * 2.3, '#ffffff', .30, .22, .95); front(x, y, 8, r * 3.1, '#ffd08a', .46, .17, .9); front(x, y, 6, r * 1.7, C, .55, .14, .8); shower(x, y, 12, a, .95, N(34), 190, 620, ['#ffffff', '#ffe6b0', '#ffb45a', C], .7, 2.1, .8); dustRing(x, y, r * .4, 230, N(18), DUST, .40, 1); if (solid()) rocks(x, y, 7, .8, PALETTE(STONE), 190, 260);
+    scars(x, y, 9, 40, 1.7); for (let i = 0; i < N(9); i++) { const q = a + rnd(-.5, .5), v = rnd(120, 330); puff(x, y, rnd(3, 12), cos(q) * v, sin(q) * v, rnd(8, 15), i % 3 ? DUST : '#fff0d8', rnd(.4, .8), .34, 2.6); }
+    word('打飛！', b.x + e.ux * 16, b.y + e.uy * 16 - b.r * 2.4, '#ffe2a8', 1.6, 1.05); screen.red = max(screen.red, .45); look(t, b, 1000, 1.7);
+  };
+  TRAIT.titanWhiff = t => { const a = t.gtFa, x = t.x + cos(a) * t.r * 1.75, y = t.y + sin(a) * t.r * 1.75; dustRing(x, y, 8, 96, N(8), DUST, .28, .7); front(x, y, 5, 60, '#d8c8ff', .34, .14, .6); kick(cos(a), sin(a), 5, 0, 0); word('揮空', x, y - 26, '#c9bddf', .95, .7); };
+  TRAIT.titanWaver = (t, f, e) => { const x = t.x + (e.ux || 0) * t.r * -1, y = t.y + (e.uy || 0) * t.r * -1; slow(140, .06, 280); quake(10); front(x, y, 8, t.r * 2, '#bfe6ff', .4, .18, .9); shower(x, y, 10, rnd(TAU), TAU, N(20), 120, 340, ['#ffffff', '#bfe6ff', '#ffd08a'], .55, 1.6, .9); word('架勢被撞歪！', t.x, t.y - t.r * 1.9, '#bfe6ff', 1.25, 1); };
+  TRAIT.titanWind.plain = () => { }; TRAIT.titanFist.plain = (t, e, call) => { slow(170, .05, 300); quake(14); call?.('打飛！', e.b.x, e.b.y - e.b.r * 2.4, '#ffe2a8', 1.5); }; TRAIT.titanWhiff.plain = () => quake(3); TRAIT.titanWaver.plain = (t, e, call) => { quake(8); call?.('架勢被撞歪！', t.x, t.y - t.r * 1.9, '#bfe6ff', 1.2); };
+  // thrown against the wall: the wall remembers it
+  if (I?.event) { const prev = I.event; I.event = e => { prev(e); try { if (e.type === 'wall' && e.a?.gtFlung > time - .15 && (e.power || 0) > 90 && true) slam(e); } catch (x) { console.error(x); } }; }
+  const slammed = new WeakMap(); function slam(e) { const f = e.a, ms = performance.now(), a = atan2(-e.uy, -e.ux), q = clamp(e.power / 260, .4, 1.3); if (ms - (slammed.get(f) || 0) < 700) return; slammed.set(f, ms); kick(e.ux, e.uy, 12 + 10 * q, .012, .03); quake(8 + 6 * q); buzz(40); for (let i = 0; i < 2; i++) front(e.x, e.y, 6, 90 + 70 * q + i * 36, i ? '#ffd08a' : '#ffffff', .4 + i * .12, .18, .9 - i * .2); shower(e.x, e.y, 9, a, 1.3, N(24), 140, 430, ['#ffffff', '#ffe0a8', '#ffb45a'], .6, 1.8, .9); dustRing(e.x, e.y, 8, 150, N(12), '#c2b8c8', .34, .9); scars(e.x - e.ux * 7, e.y - e.uy * 7, 7, 30, 1.6); }
   TRAIT.titanStep.plain = (t, e) => { quake(2 + 2 * (e.near || 0)); }; TRAIT.titanLand.plain = (t, e, call) => { quake(14); slow(150, .05, 300); call?.('巨神降臨', t.x, t.y - t.r * 2, '#d9c8ff', 1.5); }; TRAIT.titanCrash.plain = () => { quake(13); slow(110, .05, 260); }; TRAIT.titanRage.plain = (t, e, call) => { quake(12); call?.('震怒！', t.x, t.y - t.r * 2, '#ff8a5a', 1.6); screen.red = 1; }; TRAIT.titanLeap.plain = () => quake(5); TRAIT.titanPress.plain = (t, e, call) => { if (e.b) call?.('威壓', e.b.x, e.b.y - e.b.r * 1.9, '#d9c8ff', .9); };
-  P.titan = { css: CALM, hit(t, f, e) { if (e.k === 'crush') { flash(e.x, e.y, 46, '#ffe0b0', .2); shower(e.x, e.y, 9, atan2(e.uy, e.ux), 1.8, N(22), 110, 330, ['#ffffff', '#ffd08a', css(t)], .6, 1.7); } else if (f) dustRing(f.x, f.y, f.r * .4, 60, N(6), DUST, .24, .6); } };
+  P.titan = { css: CALM, hit(t, f, e) { if (e.k === 'fist') return; if (e.k === 'crush') { flash(e.x, e.y, 46, '#ffe0b0', .2); shower(e.x, e.y, 9, atan2(e.uy, e.ux), 1.8, N(22), 110, 330, ['#ffffff', '#ffd08a', css(t)], .6, 1.7); } else if (f) dustRing(f.x, f.y, f.r * .4, 60, N(6), DUST, .24, .6); } };
 
   /* ---------- 巨掌鎮壓: a hand of stone out of the camera ---------- */
   if (S && window.ArenaForgeKit) {

@@ -98,11 +98,28 @@
   /* ---------- which parts: 'ring.lock.tip', '-' = its own ---------- */
   function read(code) { const p = String(code || '').split('.'), k = { ring: RING[p[0]] ? p[0] : '', lock: LOCK[p[1]] ? p[1] : '', tip: TIP[p[2]] ? p[2] : '' }; return k.ring || k.lock || k.tip ? k : null; }
   const code = k => k ? SLOTS.map(s => k[s] && SLOT[s].of[k[s]] ? k[s] : '-').join('.') : NONE, clean = c => code(read(c));
-  /* one block of stone, one block of wood: the giant has nothing to unscrew, the wooden top only its nail */
-  const may = (c, slot) => !c ? false : c.juggernautEngine || c.relayDoubleSlot ? false : c.shape === 'wooden' ? slot === 'tip' : true, only = (c, k) => { if (!k) return null; const o = {}; let any = false; for (const s of SLOTS) { o[s] = may(c, s) ? k[s] : ''; if (o[s]) any = true; } return any ? o : null; };
+  /* one block of wood: of the wooden top only the nail can be changed */
+  const may = (c, slot) => !c ? false : c.shape === 'wooden' ? slot === 'tip' : true, only = (c, k) => { if (!k) return null; const o = {}; let any = false; for (const s of SLOTS) { o[s] = may(c, s) ? k[s] : ''; if (o[s]) any = true; } return any ? o : null; };
   function random(rnd = Math.random, p = .7) { const o = {}; for (const s of SLOTS) { const K = Object.keys(SLOT[s].of); o[s] = rnd() < p ? K[Math.floor(rnd() * K.length)] : ''; } return code(o); }
 
   /* the top with its parts: a new configuration. ptRaw keeps the numbers of the blades alone, for everything that asks what kind of top this is */
+  /* the giant (titan-v11.js) wears all of them, but walks: a tip is the kind of foot it has, and every part is worth something else to it.
+     wide: how much further out from the middle its rim is; run: how much the drifting of a tip moves it; dash: speed of its charge; valve: it holds on longer first;
+     trim: share of lost spin per part, as `trim` above, found the same way */
+  const GIANT = {
+    wide: 30, run: .38, dash: 212, way: .22, valve: 64,
+    trim: { light: .87, heavy: 1.16, fly: 1.04, saw: .89, bumper: 1.12, roller: 1.01, wing: .95, swing: 1.20, fluid: 1.16, armor: 1.01, magnet: 1.26, hook: .92, low: .87, tall: 1.05, nine: 1.17, offset: 1.02, damper: 1.14, clutch: .66, jack: 1.04, wind: 1.28, valve: 1.17, piston: 1.10, eddy: 1.06, flat: 1.01, rubber: .96, gear: 1.07, hexa: 1.08, ball: 1.04, needle: 1.14, bearing: 1.13, dish: 1.04, spring: .98, cup: 1.05, cam: 1.00, flint: .99, shift: 1.12 },
+    text: {
+      heavy: ['腳步更慢，每一步卻震得更遠、更高，拳頭也更重。', ['腳步更震', '走得慢']], light: ['身體變輕，追得更快；踏地的震動和拳頭都輕了一點。', ['追得更快', '拳頭較輕']],
+      swing: ['轉得快時重錘甩開，撞擊和拳頭都更重；慢下來就收回。', ['越快拳越重', '慢了就收起']], armor: ['三片厚甲各擋一記重擊；掉光後身體變輕，腳步反而更快。', ['擋三記重擊', '掉光走更快']], magnet: ['把附近的對手吸過來，直接拉進拳頭打得到的地方。', ['吸進拳頭範圍', '自己也被拉']],
+      wind: ['每次被撞都把發條上緊；轉速低時一口氣放開，連腳步都會加快。', ['蓄力再加速', '前段沒效果']], piston: ['被撞會用活塞頂回去；揮完一拳，另一隻手立刻再補一拳。', ['連揮兩拳', '太遠打不到']], valve: ['零件快要鬆脫時自動洩壓，用氣浪把身邊的對手震開。', ['快解體時自救', '洩壓耗轉速']],
+      flat: ['大步快走，一路緊追對手；比較耗轉速。', ['追得最快', '耗轉速']], rubber: ['每一步都踩得很牢，被撞也不會滑；踏地震得更高。', ['踩得很牢', '耗轉速']], gear: ['一步比一步快，越追越猛；被撞歪就要重新起步。', ['越走越快', '被撞就重來']], hexa: ['守在中央慢慢走，每一步都特別重。', ['守住中央', '走得慢']],
+      ball: ['繞著弧線逼近對手，很難看準牠從哪邊來。', ['繞著包抄', '不走直線']], needle: ['腳步又輕又穩，很省轉速；踏地的震動小很多。', ['省轉速', '震動較小']], bearing: ['每一步都往前滑一大段，轉速掉得最慢；也比較容易被推開。', ['一步滑很遠', '會被推著跑']], dish: ['腳掌特別寬，踏一步整片場地都在晃；步伐比較慢。', ['震得最遠', '步伐慢']],
+      spring: ['不用走的，用跳的：每一跳都整個砸下來，把附近的對手震飛。', ['跳著走', '落地耗轉']], cup: ['站定就吸住地面，誰都推不動；每一步拔起腳時震得更重。', ['吸住推不動', '重擊會拔起']], cam: ['左一步、右一步地搖晃前進，很難瞄準。', ['左右搖擺', '自己也打不準']], flint: ['腳底越磨越燙，燙到冒火就整個衝向對手。', ['走熱就猛衝', '耗轉速']], shift: ['先大步搶攻，轉速掉到一半就換成細尖，輕步撐到最後。', ['先攻後守', '變形後走得慢']]
+    }
+  };
+  // what a part says about itself, told for the top that wears it
+  const told = (slot, id, c) => { const p = SLOT[slot]?.of[id], g = c?.juggernautEngine && GIANT.text[id]; return p && g ? { ...p, text: g[0], tags: g[1] } : p; };
   const STATS = ['a', 'd', 's', 'w', 'b'];
   function fit(c) {
     const k = only(c, read(c?.pt)); if (!k) return c; const P = SLOTS.map(s => SLOT[s].of[k[s]]).filter(Boolean), out = { ...c, pt: code(k), ptRaw: {} };
@@ -135,7 +152,7 @@
   };
   /* what a tip does all the time: a broad foot brakes, a post stays in the middle, a gear looks for the rail */
   function run(t, T, share, dt) {
-    if (t.timeFrozenBy || t.wtH > 1 || t.ctRide > 0 || t.mvPh || window.ArenaInteraction.busy(t)) return; const x = t.x - W / 2, y = t.y - H / 2, d = mag(x, y) || 1, free = 1 - Math.min(1, t.ixSteering || 0);
+    if (t.timeFrozenBy || t.wtH > 1 || t.ctRide > 0 || t.mvPh || window.ArenaInteraction.busy(t)) return; const x = t.x - W / 2, y = t.y - H / 2, d = mag(x, y) || 1, free = (1 - Math.min(1, t.ixSteering || 0)) * t.ptKit.run;
     if (T.brake && !(t.ixLunge > .2)) { const f = Math.exp(-T.brake * dt); t.vx *= f; t.vy *= f; }
     if (T.hold && !(t.ixLunge > .2) && !(t.ixDuel > 0)) { const a = T.hold * free * (.35 + .65 * share) * Math.min(1.4, d / innerR * 1.6) * dt; t.vx -= x / d * a; t.vy -= y / d * a; }
     if (T.orbit && !(t.ixLunge > .2) && !(t.ixDuel > 0)) { const s = L(t.omega), r = innerR * .56, tx = -y / d * s, ty = x / d * s, v = T.orbit * (.45 + .55 * share), gx = tx * v + x / d * (r - d) * 1.5 - t.vx, gy = ty * v + y / d * (r - d) * 1.5 - t.vy, g = mag(gx, gy) || 1, a = Math.min(g * 2.4, 150) * free * dt; t.vx += gx / g * a; t.vy += gy / g * a; }
@@ -145,15 +162,15 @@
     if (T.seek && t.xDashCooldown <= 0 && share > .42 && t.ixQuiet > .3) { const s = L(t.omega), a = T.seek * free * dt; t.vx += (x / d - y / d * s * .55) * a; t.vy += (y / d + x / d * s * .55) * a; }
   }
   function equip(t, k) {
-    const R = RING[k.ring], K = LOCK[k.lock], T = TIP[k.tip], P = [R, K, T].filter(Boolean), was = t.tip;
-    const M = window.ArenaContact.TUNE.weight, m = clamp(clamp(1.5 * Math.exp((t.c.ptRaw.w - M.mid) * M.spread), M.min, M.max) * times(P, 'mass'), .62, 2.7) / t.mass, i = times(P, 'inertia'); t.mass *= m; t.invMass = 1 / t.mass; t.ptI = i; t.inertia *= m * i; t.invInertia = 1 / t.inertia; t.wtAgile = Math.pow(1.5 / t.mass, M.agile);       // the weight itself is `mass`; `w` only says so in the menus
+    const R = RING[k.ring], K = LOCK[k.lock], T = TIP[k.tip], P = [R, K, T].filter(Boolean), was = t.tip, big = !!t.c.juggernautEngine;
+    const M = window.ArenaContact.TUNE.weight, m = big ? clamp(times(P, 'mass'), .74, 1.42) : clamp(clamp(1.5 * Math.exp((t.c.ptRaw.w - M.mid) * M.spread), M.min, M.max) * times(P, 'mass'), .62, 2.7) / t.mass, i = times(P, 'inertia'); t.mass *= m; t.invMass = 1 / t.mass; t.ptI = i; t.inertia *= m * i; t.invInertia = 1 / t.inertia; t.wtAgile = big ? .3 * Math.pow(1 / m, M.agile) : Math.pow(1.5 / t.mass, M.agile);       // the weight itself is `mass`; `w` only says so in the menus
     t.tip = { ...was, ...(T?.tip || {}) }; t.tip.stability *= times(P, 'steady'); t.baseTilt += sum(P, 'wobble');
     t.ptE = sum(P, 'e'); t.ptMu = sum(P, 'mu'); t.ptBite = sum(P, 'bite'); t.ptHold = sum(P, 'hold'); t.ptHigh = sum(P, 'high');
-    for (const [f, q] of [['ptHit', 'hit'], ['ptKnock', 'knock'], ['ptBurst', 'burst'], ['ptHop', 'hop'], ['ptWall', 'wall'], ['ptLean', 'lean'], ['ptSteer', 'steer'], ['ptLate', 'late'], ['ptTrim', 'trim']]) t[f] = times(P, q); t.ptN = P.length;
+    for (const [f, q] of [['ptHit', 'hit'], ['ptKnock', 'knock'], ['ptBurst', 'burst'], ['ptHop', 'hop'], ['ptWall', 'wall'], ['ptLean', 'lean'], ['ptSteer', 'steer'], ['ptLate', 'late'], ['ptTrim', 'trim']]) t[f] = times(P, q); t.ptN = P.length; if (big) t.ptTrim = [k.ring, k.lock, k.tip].reduce((v, n) => v * (GIANT.trim[n] ?? 1), 1);
     if (T) { const g = d => TUNE.traction[0] + TUNE.traction[1] * d; t.ptDrive = clamp(g(T.tip.drive) / g(was.drive), .5, 1.6); if (T.dash) t.ptRail = 1; } t.ptRidge = times(P, 'ridge');
     const own = K || {}, r = R || {}, p = T || {}, w = Math.abs(t.omega);
     if (r.swing) { t.ptA = 1; const q = 1 + TUNE.swing.inertia; t.ptI *= q; t.inertia *= q; t.invInertia = 1 / t.inertia; t.ptHit *= 1 + TUNE.swing.hit; } if (r.fluid) t.ptA = w; if (r.armor) t.ptA = r.armor; if (own.jack) { t.ptB = 1; t.ptHigh += 1; } if (p.shift) t.ptC = 1; if (p.cam) t.ptC = index0(t);
-    t.ptKit = { ...k, R, K, T, more: 1, hit: times(P, 'hit'), high: sum(P, 'high'), drive: t.ptDrive, step: 0, r0: t.r, w0: w, kn: 1, bu: 1, ho: 0, rest: 0,
+    t.ptKit = { ...k, R, K, T, big, more: 1, far: big ? GIANT.wide : 0, run: big ? GIANT.run : 1, hit: times(P, 'hit'), high: sum(P, 'high'), drive: t.ptDrive, step: 0, r0: t.r, w0: w, kn: 1, bu: 1, ho: 0, rest: 0,
       swing: r.swing, fluid: r.fluid, armor: r.armor, magnet: r.magnet, hook: r.hook, jack: own.jack, wind: own.wind, valve: own.valve, piston: own.piston, eddy: own.eddy, cup: p.cup, flint: p.flint, shift: p.shift,
       turns: !!(r.swing || own.jack || p.shift), live: !!(r.fluid || r.magnet || own.wind || own.valve || own.piston || own.eddy || p.flint), pre: !!(r.swing || r.armor || own.wind || p.cup), st: t.tip.stability, knock: t.ptKnock, drag: sum(P, 'drag'), off: K?.off || 0, steal: K?.steal || 0, press: K?.press || 0, scoop: K?.scoop || 0, free: !!R?.free, ride: 0 };
   }
@@ -200,16 +217,16 @@
         if (t.ptB >= Q.min) { t.ptBt = Q.time; K.step = t.ptB / Q.time; const n = nearest(t, 400); if (n) { const k = Q.push * clamp(t.ptB / 6, .35, 1); t.vx += n.ux * k; t.vy += n.uy * k; } fx({ k: 'unwind', a: t, x: t.x, y: t.y, power: clamp(t.ptB / 6, .3, 1.3) }); }
       }
     }
-    if (K.valve && t.burstMeter >= TUNE.valve.at && !(t.ptBt > time) && !busy) {
-      const Q = TUNE.valve; t.ptBt = time + Q.rest; t.ptB++; t.burstMeter -= Q.off; setSpin(t, Math.max(0, Math.abs(t.omega) - Math.min(Q.cost, w * .03))); window.ArenaMoves?.kit.shock(t, t.x, t.y, Q.R, Q.dv[0], Q.dv[1], { hop: Q.hop, drain: Q.drain, id: 'parts', k: 'valve', mute: 1 }); fx({ k: 'valve', a: t, x: t.x, y: t.y });
+    if (K.valve && t.burstMeter >= (K.big ? GIANT.valve : TUNE.valve.at) && !(t.ptBt > time) && !busy) {
+      const Q = TUNE.valve; t.ptBt = time + Q.rest; t.ptB++; t.burstMeter -= Q.off; setSpin(t, Math.max(0, Math.abs(t.omega) - Math.min(Q.cost, w * .03))); window.ArenaMoves?.kit.shock(t, t.x, t.y, Q.R + K.far, Q.dv[0], Q.dv[1], { hop: Q.hop, drain: Q.drain, id: 'parts', k: 'valve', mute: 1 }); fx({ k: 'valve', a: t, x: t.x, y: t.y });
     }
     if (K.piston && t.ptBt > 0 && time >= t.ptBt) {
       const Q = TUNE.piston, q = t.ptB, n = nearest(t, Q.R); t.ptBt = 0; t.ptB = 0; K.rest = time + Q.rest;
       if (n && !busy && !(t.wtH > 14)) { window.ArenaMoves?.kit.shove(t, n.f, n.ux, n.uy, Q.dv[0] + Q.dv[1] * q, { hop: Q.hop * q, drain: Q.drain, id: 'parts', k: 'punch', mute: 1 }); t.vx -= n.ux * Q.back * q; t.vy -= n.uy * Q.back * q; fx({ k: 'punch', a: t, b: n.f, x: t.x + n.ux * t.r, y: t.y + n.uy * t.r, ux: n.ux, uy: n.uy, power: q }); } else fx({ k: 'miss', a: t, x: t.x, y: t.y });
     }
     if (K.flint) {
-      const Q = TUNE.flint, v = mag(t.vx, t.vy); t.ptC = clamp(t.ptC + (t.wtH > 1 ? 0 : v * dt / Q.way) - Q.cool * dt, 0, 1); if (t.ptC < 1 || share < Q.from || busy || t.mvPh || t.ctRide > 0 || t.wtH > 1 || t.ixDuel > 0 || t.ixLunge > .2) return; const n = nearest(t, innerR * 1.3); if (!n || n.gap < 16) return;
-      const lead = clamp((n.gap + t.r) / Q.v, 0, .4), x = n.f.x + n.f.vx * lead - t.x, y = n.f.y + n.f.vy * lead - t.y, m = mag(x, y) || 1, q = Q.v * Math.pow(1.5 / t.mass, .25); t.vx = t.vx * .25 + x / m * q; t.vy = t.vy * .25 + y / m * q; t.ixLunge = 1; t.impactBoost = Math.max(t.impactBoost, q - 210 - t.c.a * .95 + 30); t.ptC = 0; setSpin(t, w - Math.min(w * .02, Q.cost)); fx({ k: 'ignite', a: t, b: n.f, x: t.x, y: t.y, ux: x / m, uy: y / m });
+      const Q = TUNE.flint, v = mag(t.vx, t.vy); t.ptC = clamp(t.ptC + (t.wtH > 1 ? 0 : v * dt / (K.big ? Q.way * GIANT.way : Q.way)) - Q.cool * dt, 0, 1); if (t.ptC < 1 || share < Q.from || busy || t.mvPh || t.gtF || K.big && (t.gtRest > 0 || (t.colossusSkillState || 'idle') !== 'idle') || t.ctRide > 0 || t.wtH > 1 || t.ixDuel > 0 || t.ixLunge > .2) return; const n = nearest(t, innerR * 1.3); if (!n || n.gap < 16) return;
+      const lead = clamp((n.gap + t.r) / Q.v, 0, .4), x = n.f.x + n.f.vx * lead - t.x, y = n.f.y + n.f.vy * lead - t.y, m = mag(x, y) || 1, q = K.big ? GIANT.dash : Q.v * Math.pow(1.5 / t.mass, .25); t.vx = t.vx * .25 + x / m * q; t.vy = t.vy * .25 + y / m * q; t.ixLunge = 1; t.impactBoost = Math.max(t.impactBoost, q - 210 - t.c.a * .95 + 30); t.ptC = 0; setSpin(t, w - Math.min(w * .02, Q.cost)); fx({ k: 'ignite', a: t, b: n.f, x: t.x, y: t.y, ux: x / m, uy: y / m });
     }
   }
   /* 吸盤軸: slow enough for a moment and it has sucked itself to the floor. A finger or its own charge peels it off quietly */
@@ -226,7 +243,7 @@
   /* the moment two tops meet: t with its part, f the rival, n from t to f */
   function meet(t, f, nx, ny, v, x, y) {
     const K = t.ptKit, giant = f.c.juggernautEngine;
-    if (K.armor && t.ptA > 0 && v > TUNE.armor.v && !(t.ptAt > time)) { const Q = TUNE.armor; t.ptA--; t.ptAt = time + Q.rest; if (!t.ptA) { t.mass *= Q.bare; t.invMass = 1 / t.mass; t.inertia *= Q.bare; t.invInertia = 1 / t.inertia; t.wtAgile = Math.pow(1.5 * (t.mvMass || 1) / t.mass, window.ArenaContact.TUNE.weight.agile); t.ptDrive *= Q.drive; K.drive = t.ptDrive; } fx({ k: t.ptA ? 'plate' : 'bare', a: t, b: f, x, y, ux: nx, uy: ny, power: v, n: t.ptA }); }
+    if (K.armor && t.ptA > 0 && v > TUNE.armor.v && !(t.ptAt > time)) { const Q = TUNE.armor; t.ptA--; t.ptAt = time + Q.rest; if (!t.ptA) { t.mass *= Q.bare; t.invMass = 1 / t.mass; t.inertia *= Q.bare; t.invInertia = 1 / t.inertia; t.wtAgile = K.big ? t.wtAgile * Math.pow(1 / Q.bare, window.ArenaContact.TUNE.weight.agile) : Math.pow(1.5 * (t.mvMass || 1) / t.mass, window.ArenaContact.TUNE.weight.agile); t.ptDrive *= Q.drive; K.drive = t.ptDrive; } fx({ k: t.ptA ? 'plate' : 'bare', a: t, b: f, x, y, ux: nx, uy: ny, power: v, n: t.ptA }); }
     if (K.hook && v > TUNE.hook.v && !(t.ptAt > time) && !window.ArenaInteraction.busy(f)) {
       const Q = TUNE.hook, s = L(t.omega), q = Math.max(Q.min, mag(f.vx, f.vy)) * (giant ? .35 : 1), k = Q.turn * (giant ? .4 : 1), ux = nx * (1 - k) - ny * s * k, uy = ny * (1 - k) + nx * s * k, m = mag(ux, uy) || 1, vx = f.vx, vy = f.vy; t.ptAt = time + Q.rest; f.vx = vx * (1 - k) + ux / m * q * k; f.vy = vy * (1 - k) + uy / m * q * k; f.wtSkid = Math.max(f.wtSkid, .18);
       const b = Q.back * Math.min(1.4, f.mass / t.mass); t.vx -= (f.vx - vx) * b; t.vy -= (f.vy - vy) * b; fx({ k: 'hook', a: t, b: f, x, y, ux: ux / m, uy: uy / m, power: v });
@@ -238,8 +255,8 @@
   /* 彈簧軸: a charge begins with a leap, and coming down it kicks away whatever stands near */
   function spring(t, lunge, h, v) {
     const Q = TUNE.leap; if (t.ixLunge === 1 && lunge !== 1 && t.wtH <= .5 && !t.mvPh && !(t.dgRim > 0)) { t.wtV = Math.max(t.wtV, Q.v * Math.pow(1.5 / t.mass, .35)); t.wtH = Math.max(t.wtH, .6); fx({ k: 'leap', a: t, x: t.x, y: t.y }); return; }
-    if (!(h > 0) || t.wtH > 0 || !(v < -Q.min) || t.bbAge < .5) return; const q = clamp(-v / 210, .4, 1.3); t.wtV = Math.min(120, -v * Q.bounce); const w = Math.abs(t.omega); t.omega = L(t.omega) * (w - Math.min(w * .02, Q.cost * q)); t.spin = t.omega;
-    window.ArenaMoves?.kit.shock(t, t.x, t.y, Q.R, Q.dv[0] * q, Q.dv[1] * q, { hop: Q.hop * q, drain: Q.drain, id: 'parts', k: 'stomp', mute: 1 }); fx({ k: 'stomp', a: t, x: t.x, y: t.y, power: q });
+    if (!(h > 0) || t.wtH > 0 || !(v < -Q.min) || t.bbAge < .5 || t.gtDrop) return; const q = clamp(-v / 210, .4, 1.3), K = t.ptKit; t.wtV = K.big ? 0 : Math.min(120, -v * Q.bounce); const w = Math.abs(t.omega); t.omega = L(t.omega) * (w - Math.min(w * .02, Q.cost * q)); t.spin = t.omega;
+    window.ArenaMoves?.kit.shock(t, t.x, t.y, Q.R + K.far, Q.dv[0] * q, Q.dv[1] * q, { hop: Q.hop * q, drain: Q.drain, id: 'parts', k: 'stomp', mute: 1 }); fx({ k: 'stomp', a: t, x: t.x, y: t.y, power: q }); if (K.big) window.ArenaTitan?.landed(t, q);
   }
 
   /* 偏心鎖: does the heavy side (at the angle of the body) face the rival? n = direction to it. 1 = fully, -1 = the light one */
@@ -292,6 +309,6 @@
     if (S?.enabled) S.lineups.forEach((list, team) => { if (list[1]) { list[1].pt = late[team]; list[1].ptOf = list[1].preset; } }); given[0] = given[1] = null; return r;
   };
 
-  window.ArenaParts = { RING, LOCK, TIP, SLOT, SLOTS, NONE, TUNE, read, code, clean, may, only, random, fit, blow, now, change, dress, pack, unpack, stored, get kept() { return kept; } };
+  window.ArenaParts = { GIANT, told, RING, LOCK, TIP, SLOT, SLOTS, NONE, TUNE, read, code, clean, may, only, random, fit, blow, now, change, dress, pack, unpack, stored, get kept() { return kept; } };
   document.documentElement.dataset.arenaParts = 'v13';
 })();

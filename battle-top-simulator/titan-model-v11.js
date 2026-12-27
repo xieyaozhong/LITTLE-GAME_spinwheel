@@ -17,14 +17,15 @@
       const rock = Mat.stone('b', { tint: -.12, decal: 0 }), pale = Mat.stone('b', { tint: .06, decal: 0 }), deep = Mat.stone('b', { tint: -.45, decal: 0 }), iron = Mat.gunmetal('dark', { tint: .20, decal: 0 }), eye = Mat.glow('a', 1, { decal: 0 });
       /* ---------- the fortress: it spins ---------- */
       core(F, c, { fin: Mat.steel('accent', { rough: .18 }), r: .40 });
+      const k = F.kit || {}, lit = (slot, i) => k[slot] ? Mat.glow(slot, i, { decal: 0 }) : Mat.glow('primary', i);      // changed parts show in the lights of the fortress: the tip in its towers, the ratchet on its walls
       F.lathe([[.40, .06, dark], [.52, .10, dark], [.62, .20, dark], [.66, .33, dark]], 60);
       blade(F, s, { inner: .52, z0: .30, z1: .515, m: Mat.brushed('dark', { tint: .22 }), edge: Mat.steel('metal', { rough: .16, tint: -.1 }), chamfer: .045, per: 12 });
       F.ring(6, () => {
         F.plate([pol(.985, -.37), pol(.995, 0), pol(.985, .37), pol(.80, .40), pol(.76, 0), pol(.80, -.40)], .50, (x, y) => .665 - abs(y) * .06, wallM, { bevel: .030, edge: Mat.stone('b', { tint: .16 }) });
         for (const a of [-.30, -.18, -.06, .06, .18, .30]) F.plate(fan(.905, .985, a - .038, a + .038, 2), .62, .745, wallM, { bevel: .012, edge: Mat.steel('accent', { rough: .22 }) });                      // battlements
-        F.plate(fan(.80, .885, -.30, .30, 6), .64, .672, dark, { bevel: .006 }); for (const a of [-.2, 0, .2]) F.plate(fan(.822, .862, a - .045, a + .045, 2), .668, .682, Mat.glow('primary', .95), { bevel: .003 });
+        F.plate(fan(.80, .885, -.30, .30, 6), .64, .672, dark, { bevel: .006 }); for (const a of [-.2, 0, .2]) F.plate(fan(.822, .862, a - .045, a + .045, 2), .668, .682, lit('lock', .95), { bevel: .003 });
       }, s.at(0, .5));
-      F.ring(6, () => { F.plate(fan(.62, 1.0, -.072, .072, 3), .49, .80, wallM, { bevel: .022, edge: Mat.steel('accent', { rough: .2 }) }); F.dome(.81, 0, .795, .046, .036, Mat.glow('primary', 1), 12, 4); }, 0);                             // gate towers
+      F.ring(6, () => { F.plate(fan(.62, 1.0, -.072, .072, 3), .49, .80, wallM, { bevel: .022, edge: Mat.steel('accent', { rough: .2 }) }); F.dome(.81, 0, .795, .046, .036, lit('tip', 1), 12, 4); if (k.tip) F.lathe([[.066, .792, Mat.steel('tip', { rough: .18 })], [.066, .806, Mat.steel('tip', { rough: .18 })], [.050, .812, Mat.steel('tip', { rough: .18 })]], 14, [.81, 0, 0]); }, 0);                             // gate towers
       F.lathe([[.70, .50, dark], [.70, .60, dark], [.66, .62, Mat.steel('accent', { rough: .2 })], [.60, .62, Mat.steel('accent', { rough: .2 })], [.58, .59, dark], [.3, .59, dark], [0, .59, dark]], 60);
 
       /* ---------- the giant: it looks at you ---------- */
@@ -93,7 +94,7 @@
       q.own = g ? (p.anim === 'head' ? g.head : g.body) : PI / 2 + .42 * sin(ang * .5); if (!g) { if (p.anim === 'arm') q.pitch = .03 * sin(st * 1.7 + (p.k > 0 ? 0 : 1.4)); return; }
       const c = cos(g.body), s = sin(g.body); q.x = g.dx || 0; q.z = g.up || 0;
       if (p.anim === 'head') { q.pitch = g.nod; q.x = 0; const d = (g.dx || 0), a = g.head - g.body; q.x = d * cos(a); q.y = -d * sin(a); }
-      else if (p.anim === 'arm') { const A = p.k > 0 ? g.R : g.L; q.pitch = A[0]; q.rot = A[1] * p.k; q.x += A[2] || 0; q.s = 1 + .30 * clamp(-A[0], 0, 1.1); }      // raised, it comes towards the camera
+      else if (p.anim === 'arm') { const A = p.k > 0 ? g.R : g.L; q.pitch = A[0]; q.rot = A[1] * p.k; q.x += A[2] || 0; q.s = 1 + .30 * clamp(-A[0], 0, 1.1) + .20 * clamp((A[2] || 0) - .15, 0, .6); }      // raised, it comes towards the camera
     },
     /* the light of the giant: violet, and red once it is furious */
     tones(t, pal) { const k = t.gtLook ? t.gtLook.fury : t.gtRage ? 1 : 0; if (k < .02) return pal; const q = pal.slice(); q[1] = mixc(pal[1], '#ff3a1c', k); q[5] = mixc(pal[5], '#ff8a4a', k); return q; }

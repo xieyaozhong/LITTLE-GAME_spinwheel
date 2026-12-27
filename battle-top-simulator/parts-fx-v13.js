@@ -47,7 +47,7 @@
   /* ======================================== what happens ======================================== */
   const told = new WeakMap(), once = (t, k, s) => { const m = told.get(t) || {}, n = performance.now(); if (n - (m[k] ?? -1e9) < s * 1000) return false; m[k] = n; told.set(t, m); return true; };
   function on(e) {
-    const t = e.a, f = e.b, k = e.k; if (!t) return; if (ACTS[k] && (!ACTS[k][2] || once(t, k, ACTS[k][2]))) act(t, k); if (MORE[k]) return MORE[k](e, t, f); const x = e.x ?? t.x, y = e.y ?? t.y, a = atan2(e.uy || 0, e.ux || 1), q = clamp((e.power || 0) / 260, .15, 1.3), r = t.r || 16;
+    const t = e.a, f = e.b, k = e.k; if (!t) return; const rest = ACTS[k] && (ACTS[k][2] || (t.ptKit?.big ? 4 : 0)); if (ACTS[k] && (!rest || once(t, k, rest))) act(t, k); if (MORE[k]) return MORE[k](e, t, f); const x = e.x ?? t.x, y = e.y ?? t.y, a = atan2(e.uy || 0, e.ux || 1), q = clamp((e.power || 0) / 260, .15, 1.3), r = t.r || 16;
     if (k === 'skid') { const v = hypot(t.vx, t.vy) || 1; X?.puff(x - t.vx / v * r * .5, y - t.vy / v * r * .5, 0, t.vx * .10 + rnd(-14, 14), t.vy * .10 + rnd(-14, 14), rnd(5, 8), '#a7a2ad', rnd(.5, .8), .15 + .16 * q, 2.7); if ((e.power || 0) > 190) hit('ptskid', t, .16 + .22 * q, 1, .15, .34); }
     else if (k === 'leap') { X?.dustRing(x, y, r * .5, 70, still ? 4 : 9, '#e2b089', .30, .55); X?.front(x, y, r * .4, r * 2.3, TONE.tip.spring, .34, .16, .8); hit('ptspring', t, .62, deep(t) * 1.06, .3); }
     else if (k === 'stomp') { const p = clamp(e.power || .6, .4, 1.3); X?.front(x, y, r * .6, r * (2.6 + 2.2 * p), TONE.tip.spring, .48, .20, .95); X?.front(x, y, r * .3, r * (1.8 + 1.2 * p), '#ffffff', .26, .10, .6); X?.dustRing(x, y, r * .8, 110 + 70 * p, still ? 5 : 14, '#c9b4a0', .32, .75); I?.dent(x, y, 3 + 4 * p, .5); cam()?.kick?.(0, 1, 5 + 6 * p, 0, 0); hit('land', t, .55 + .35 * p, deep(t) * .92, .35); hit('ptspring', t, .34, deep(t) * .72, .2, .05, .02); buzz(14 + 12 * p); }
@@ -62,6 +62,7 @@
   const L = v => v < 0 ? -1 : 1, mono = h => [h, h, h];
   // the parts with a life of their own
   const MORE = {
+    peel(e, t) { const c = TONE.tip.cup; X?.front(t.x, t.y, r0(t) * .8, r0(t) * 1.6, c, .34, .16, .9); hit('ptpop', t, .30, .62, .2, .3); },
     spread(e, t) { const c = TONE.ring.swing; arcs(t, 4, c, u => 1.02 + .30 * easeOut(u), .40, 4.2); hit('ptswing', t, .46, deep(t), .25); },
     tuck(e, t) { const c = TONE.ring.swing; arcs(t, 4, c, u => 1.42 - .42 * easeOut(u), .46, 4.6); X?.after?.(.20, () => alive(t) && X.front(t.x, t.y, r0(t) * .8, r0(t) * 1.7, '#ffe2b8', .30, .16, .8)); hit('ptswing', t, .60, deep(t) * 1.12, .3); },
     slosh(e, t) { const q = clamp((e.power || 2) / 6, .35, 1), c = TONE.ring.fluid; if (X) X.scene({ dur: .70, over: s => { if (!alive(t)) return; const p = s.t / s.dur, a = (t.angle || 0) * .3 + p * 7 * L(t.omega), r = t.r * 1.15; ctx.lineCap = 'round'; for (let i = 0; i < 3; i++) { ctx.strokeStyle = rgba(i ? c : '#ffffff', (.9 - .25 * i) * (1 - p) * q); ctx.lineWidth = (5.4 - i * 1.4) * (1 - .4 * p); ctx.beginPath(); ctx.arc(t.x, t.y, r + i * 2.6 * sin(p * PI), a - i * .5 * L(t.omega), a - i * .5 * L(t.omega) + 1.5 * (1 - .5 * p)); ctx.stroke(); } } }); hit('ptslosh', t, .26 + .24 * q, deep(t), .2, .5); },
@@ -98,6 +99,12 @@
     broad(e, t) { X?.front(t.x, t.y, r0(t) * .4, r0(t) * 1.5, TONE.tip.shift, .36, .18, .9); hit('ptsnap', t, .5, .9 * deep(t), .3); }
   };
   const easeOut = u => 1 - (1 - clamp(u, 0, 1)) ** 3;
+  /* the giant leaves footprints instead of a line: one for every stride, in the shape and colour of its tip */
+  const SOLE = { flat: [0, 2, 7], rubber: [18, 1, 9], gear: [14, 1, 8], hexa: [6, 2, 5], ball: [0, 1, 4], needle: [0, 1, 1.8], bearing: [0, 3, 1.8], dish: [0, 3, 6], spring: [0, 2, 4], cup: [0, 2, 3], cam: [2, 1, 7], flint: [9, 1, 7], shift: [3, 1, 6] };
+  function footprint(t, e) {
+    const id = t.ptKit?.tip, S = SOLE[id]; if (!S || !X) return; const c = TONE.tip[id], x = t.x, y = t.y, r = t.r, a0 = t.angle || 0, hot = id === 'flint' ? t.ptC : 0, fine = id === 'shift' && t.ptC < .5, w = fine ? 1.8 : S[2], n = fine ? 0 : S[0], wide = (e.R || 1) * (e.both ? 1.25 : 1);
+    X.scene({ dur: 1.15, floor: z => { const p = z.t / z.dur, o = 1 - p * p, g = easeOut(min(1, p * 2.6)); ctx.lineJoin = 'round'; for (let i = 0; i < S[1]; i++) { const R = r * (1.06 + (.30 + .30 * i) * g * wide); ctx.strokeStyle = rgba(hot > .6 ? '#ffc05a' : c, (.95 - .28 * i) * o); ctx.lineWidth = max(1, w * (1 - .5 * p) * (1 - .25 * i)); ctx.beginPath(); if (n > 2 && n < 8) { for (let j = 0; j <= n; j++) { const q = a0 + j / n * TAU; ctx[j ? 'lineTo' : 'moveTo'](x + cos(q) * R * 1.06, y + sin(q) * R * 1.06); } } else if (n) { const seg = TAU / n; for (let j = 0; j < n; j++) { ctx.moveTo(x + cos(a0 + j * seg) * R, y + sin(a0 + j * seg) * R); ctx.arc(x, y, R, a0 + j * seg, a0 + (j + (n === 2 ? .62 : .55)) * seg); } } else ctx.arc(x, y, R, 0, TAU); ctx.stroke(); } } });
+  }
   // pieces of a circle round a top, moving out or in
   function arcs(t, n, c, R, dur, w) { if (!X) return; X.scene({ dur, over: s => { if (!alive(t)) return; const p = s.t / s.dur, r = t.r * R(p), a0 = t.angle || 0; ctx.lineCap = 'round'; for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU; ctx.strokeStyle = rgba(c, 1 - p * p); ctx.lineWidth = w * (1 - .5 * p); ctx.beginPath(); ctx.arc(t.x, t.y, r, a - .34, a + .34); ctx.stroke(); } } }); }
   // it rises or sinks on its legs: rings that travel up or down the body
@@ -156,7 +163,7 @@
   function floorPass() {
     if (!tops.length) return; const now = time, dt = clamp(now - before, 0, .1); before = now; ctx.save();
     for (const t of tops) {
-      const k = t.ptKit; if (!k || !alive(t) || quiet(t)) continue; const share = clamp(abs(t.omega || 0) / (t.omega0 || 50), 0, 1), s = L(t.omega), r = t.r, x = t.x, y = t.y, ang = t.angle || 0; if (k.tip) writing(ctx, t, k, now); if ((t.wtH || 0) > 24) continue;
+      const k = t.ptKit; if (!k || !alive(t) || quiet(t)) continue; const share = clamp(abs(t.omega || 0) / (t.omega0 || 50), 0, 1), s = L(t.omega), r = t.r, x = t.x, y = t.y, ang = t.angle || 0; if (k.tip && !k.big) writing(ctx, t, k, now); if ((t.wtH || 0) > 24) continue;
       if (k.tip === 'gear' && t.ctRide > 0 && dt > 0 && running && !paused) { const a = atan2(y - H / 2, x - W / 2); let q = (spill.get(t) || 0) + dt * (still ? 14 : 70); for (; q > 1; q--) X?.shower(x + cos(a) * r * .8, y + sin(a) * r * .8, 2, atan2(-t.vy, -t.vx), .8, 1, 90, 300, ['#fff4c8', '#ffd25a', TONE.tip.gear], .5, 1.5, .9); spill.set(t, q); hit('ptroll', t, .20, .72, .1, .20); act(t, 'rail'); }
       if (k.tip === 'hexa') { const d = hypot(x - W / 2, y - H / 2), v = hypot(t.vx, t.vy), on = clamp(1.4 - d / (innerR * .5), 0, 1) * clamp(1.4 - v / 110, 0, 1); if (on > .05) for (const [q, w, a] of [[1.55, 1.5, .5], [1.95, 1, .25]]) { ctx.strokeStyle = rgba('#cfe0f7', a * on * (.4 + .6 * share)); ctx.lineWidth = w; ctx.beginPath(); for (let j = 0; j <= 6; j++) { const b = j / 6 * TAU + now * .25 * s; ctx[j ? 'lineTo' : 'moveTo'](x + cos(b) * r * q, y + sin(b) * r * q); } ctx.stroke(); } }      // it stands like a post
       if (k.tip === 'cup' && t.ptC) { const q = 1.32 + .05 * sin(now * 9); for (const [m, w, a] of [[q, 2.4, .85], [q * 1.22, 1.2, .4]]) { ctx.strokeStyle = rgba(TONE.tip.cup, a); ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r * m, 0, TAU); ctx.stroke(); } }      // sucked to the floor
@@ -174,7 +181,7 @@
   const r0 = t => t.r || 16;
   function overPass() { const now = performance.now(); for (const t of tops) { const g = guard.get(t); if (!g || !alive(t)) continue; const u = (now - g.at) / 260; if (u >= 1) { guard.delete(t); continue; } ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(t.x, t.y - (t.wtH || 0) * .37); for (let i = 0; i < 9; i++) { const a = (t.angle || 0) + i / 9 * TAU, near = .35 + .65 * max(0, cos(a - g.a)); ctx.fillStyle = rgba(TONE.lock.nine, (1 - u) * near); ctx.beginPath(); ctx.arc(cos(a) * t.r * 1.2, sin(a) * t.r * 1.2, 2.4 + 1.6 * near * (1 - u), 0, TAU); ctx.fill(); } ctx.restore(); } }
 
-  if (I) { const prev = I.event; I.event = e => { prev(e); try { if (e.type === 'parts') on(e); else if (e.type === 'hit') { struck(e.a, e); struck(e.b, e); } else if (e.type === 'burst' && e.a) fly(e.a); } catch (err) { console.error(err); } }; }
+  if (I) { const prev = I.event; I.event = e => { prev(e); try { if (e.type === 'parts') on(e); else if (e.type === 'trait') { if (e.k === 'titanStep' && e.a?.ptKit) footprint(e.a, e); } else if (e.type === 'hit') { struck(e.a, e); struck(e.b, e); } else if (e.type === 'burst' && e.a) fly(e.a); } catch (err) { console.error(err); } }; }
   const arena0 = drawArenaBase; drawArenaBase = function () { arena0(); try { floorPass(); } catch (e) { console.error(e); } };
   const effects0 = drawEffects; drawEffects = function () { effects0.apply(this, arguments); try { overPass(); } catch (e) { console.error(e); } };
 
@@ -206,7 +213,7 @@ body.phase-battle .hud>.pt-on>span:first-child{padding-right:calc(var(--n)*20px 
   /* the part that is doing something jumps up and says what */
   const ACTS = { skid: ['tip', '抓地煞車'], leap: ['tip', '起跳'], stomp: ['tip', '重踏震開'], rail: ['tip', '咬住軌道'], scoop: ['lock', '掀起對手'], press: ['lock', '從上壓制'], offset: ['lock', '偏心重擊'], steal: ['lock', '搶到轉速'], damper: ['lock', '吸收震動'], nine: ['lock', '鎖扣守住'], roll: ['ring', '攻擊滑開'], bump: ['ring', '吸收衝擊'], saw: ['ring', '鋸齒刮削'], heavy: ['ring', '穩穩擋住'],
     spread: ['ring', '重錘甩開'], tuck: ['ring', '重錘收回'], slosh: ['ring', '液體推回', 4], plate: ['ring', '護甲擋下'], bare: ['ring', '卸甲變輕'], pull: ['ring', '吸住對手', 5], repel: ['ring', '同極互斥', 3], hook: ['ring', '勾住甩開'], lower: ['lock', '降下底盤'], raise: ['lock', '升高站穩'], unwind: ['lock', '發條放開'], valve: ['lock', '洩壓自救'], punch: ['lock', '活塞反擊'], eddy: ['lock', '隔空減速', 5],
-    stick: ['tip', '吸住地面', 4], cling: ['tip', '推不動'], pop: ['tip', '被拔起來'], ignite: ['tip', '點火猛衝'], fine: ['tip', '伸出細尖'], broad: ['tip', '換回平底'] }, popped = {};
+    peel: ['tip', '拔腳重踏', 6], stick: ['tip', '吸住地面', 4], cling: ['tip', '推不動'], pop: ['tip', '被拔起來'], ignite: ['tip', '點火猛衝'], fine: ['tip', '伸出細尖'], broad: ['tip', '換回平底'] }, popped = {};
   function act(t, k) { const A = ACTS[k], i = teamOf(t), ms = performance.now(), id = i + A[0]; if (!A || !UI || (popped[id]?.until > ms + 250 && popped[id].k === k)) return; const el = hud[i]?.querySelector(`[data-slot=${A[0]}]`); if (!el) return; clearTimeout(popped[id]?.timer); for (const o of hud[i].querySelectorAll('.pop')) if (o !== el) o.classList.remove('pop'); el.lastChild.textContent = A[1]; el.classList.add('pop'); popped[id] = { k, until: ms + 1000, timer: setTimeout(() => el.classList.remove('pop'), 1000) }; }
   window.addEventListener('arena-battle-begin', () => { has[0] = has[1] = ''; });
   const scene0 = drawScene; drawScene = function () { scene0(); try { reveal(performance.now()); } catch (e) { console.error(e); } };

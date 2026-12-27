@@ -165,7 +165,7 @@
     eddy(F, a, b, z) { const m = tone('lock', { rough: .20 }), r = (a + b) / 2, q = min(.030, (b - a) * .5); F.ring(8, () => { F.move(r, 0, 0, () => { for (const [w, h] of [[q, .012], [q * .72, .022], [q * .44, .030]]) F.torus(w, .0055, z + h, m, 14, 6); }); post(F, r, 0, q * .26, z - .01, z + .036, bright); }); }
   };
   // tops without the common middle: where their own one offers a seat [from, to, height]
-  const SEAT = { omniObserver: [.455, .508, .585], taijiMysticWheel: [.676, .736, .532], chronoClock: [.732, .790, .588], spider: [.396, .456, .486], drill: [.326, .386, .728], lotus: [.246, .302, .676], drum: [.378, .430, .730], gate: [.446, .500, .622], roulette: [.326, .386, .602] };
+  const SEAT = { worldpressColossus: [.590, .700, .632], omniObserver: [.455, .508, .585], taijiMysticWheel: [.676, .736, .532], chronoClock: [.732, .790, .588], spider: [.396, .456, .486], drill: [.326, .386, .728], lotus: [.246, .302, .676], drum: [.378, .430, .730], gate: [.446, .500, .622], roulette: [.326, .386, .602] };
   function seat(F, key) { const S = SEAT[key], k = F.kit || {}; if (!S || !k.lock && !k.tip) return; F.begin('body'); if (k.lock) crown[k.lock](F, ...S); if (k.tip) round(F, S[0] - .012, S[2] + .004, .0125, tone('tip', { rough: .16 }), 56, 8); }
 
   /* ======================================== what moves ========================================
@@ -192,7 +192,7 @@
   const tones = c => { const k = kitOf(c) || {}; return [TONE.ring[k.ring] || '#8a94a8', TONE.lock[k.lock] || '#8a94a8', TONE.tip[k.tip] || '#8a94a8', c?.accent || '#ffffff']; };
 
   /* a top that is round all over would hide its ring: there the ring is a little wider than the blades */
-  const widths = new Map(); function wide(c) { const key = window.ArenaForge.designOf({ c }); let w = widths.get(key); if (w) return w; const s = K.shape(key); let gap = 0; for (let i = 0; i < 180; i++) if (s.rho(i / 180 * TAU) < .93) gap++; const q = clamp((.58 - gap / 180) / .44, 0, 1); widths.set(key, w = 1 + .09 * q * q * (3 - 2 * q)); return w; }
+  const TITAN = 'worldpressColossus', widths = new Map([[TITAN, 1.145]]); function wide(c) { const key = window.ArenaForge.designOf({ c }); let w = widths.get(key); if (w) return w; /* the giant's stands out from under its walls */ const s = K.shape(key); let gap = 0; for (let i = 0; i < 180; i++) if (s.rho(i / 180 * TAU) < .93) gap++; const q = clamp((.58 - gap / 180) / .44, 0, 1); widths.set(key, w = 1 + .09 * q * q * (3 - 2 * q)); return w; }
 
   /* one part alone: for the cards and for the exploded view. `own` = the top whose own part is wanted when id is '' */
   const nail = F => { const iron = Mat.steel('dark', { rough: .4, tint: .3 }); F.lathe([[0, 0, iron], [.022, .004, iron], [.045, .04, iron], [.050, .085, iron], [.085, .095, iron], [.090, .13, iron], [.05, .14, iron], [.034, .15, iron], [.034, .19, iron], [0, .19, iron]], 24); };
@@ -210,7 +210,7 @@
   }
 
   window.ArenaPartForge = {
-    of: kitOf, tones, TONE, RISE, ring(F, id, c) { const w = c ? wide(c) : 1; w > 1.004 ? F.scale(w, w, 1, () => ring[id]?.(F)) : ring[id]?.(F); }, lock: (F, id, r) => lock[id]?.(F, r), tip: (F, id) => tip[id]?.(F), rise: id => RISE[id] || 0, wide, crown: (F, id, a, b, z) => crown[id]?.(F, a, b, z), seat, model, job, palette, VIEW, pose, poke, plate: plateOf
+    of: kitOf, tones, TONE, RISE, ring(F, id, c) { const w = c ? wide(c) : 1; w > 1.004 ? F.scale(w, w, w > 1.1 ? 1.32 : 1, () => ring[id]?.(F)) : ring[id]?.(F); }, lock: (F, id, r) => lock[id]?.(F, r), tip: (F, id) => tip[id]?.(F), rise: id => RISE[id] || 0, wide, crown: (F, id, a, b, z) => crown[id]?.(F, a, b, z), seat, model, job, palette, VIEW, pose, poke, plate: plateOf
   };
   /* phones that draw flat models (top-models-v3.js): the ring looks out from under the blades, claws and rim lie on the middle */
   const V = window.ArenaModels; if (V?.render) {
