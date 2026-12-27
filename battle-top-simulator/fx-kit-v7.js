@@ -28,9 +28,12 @@
   /* light things that flutter down: feathers, leaves, petals, notes, embers */
   const floats = [], FL = reduced ? 10 : 64;
   function flutter(kind, x, y, h, vx, vy, vh, s, css, life = 1.8) { if (floats.length >= FL) floats.shift(); floats.push({ kind, x, y, h, vx, vy, vh, s, css, life, max: life, a: rnd(TAU), w: rnd(-4, 4), p: rnd(TAU) }); }
+  /* what an effect is made of ('water', 'fire', 'steel' …). It is known while a move is being performed, and whatever that
+     performance starts (rings, scenes, props, things that happen later) keeps it */
+  let matter = ''; const RIM = {}; const within = (m, fn) => { const o = matter; matter = m || ''; try { return fn(); } finally { matter = o; } };
   /* pressure fronts */
   const fronts = [];
-  function front(x, y, r0, r1, css, life = .45, w = .22, a = .7, floor = true, squash = 1) { if (fronts.length > 14) fronts.shift(); fronts.push({ x, y, r0, r1, css, life, max: life, w, a, floor, squash }); }
+  function front(x, y, r0, r1, css, life = .45, w = .22, a = .7, floor = true, squash = 1) { if (fronts.length > 14) fronts.shift(); fronts.push({ x, y, r0, r1, css, life, max: life, w, a, floor, squash, m: matter, seed: rnd(TAU) }); }
   /* ribbons of light: slashes and trails. pts [[x, y, h, w], …] fade as a whole; core = white-hot middle */
   const ribbons = [];
   function ribbon(pts, css, life = .35, a = .9, core = .5, grow = 0) { if (ribbons.length > 26) ribbons.shift(); const r = { pts, css, life, max: life, a, core, grow, cut: 0 }; ribbons.push(r); return r; }
@@ -53,10 +56,10 @@
   const actors = [];
   function actor(o) {
     if (!A3?.ok) return null; if (actors.length > (coarse ? 26 : 40)) { const i = actors.findIndex(a => !a.hold); actors.splice(max(0, i), 1); }
-    const a = { x: 300, y: 300, h: 0, s: 20, rot: 0, lean: 0, prec: 0, vx: 0, vy: 0, vh: 0, g: 0, vr: 0, vl: 0, age: 0, dur: 1, in: .08, out: .2, alpha: 1, holo: 0, glow: 1, layer: 'over', blend: '', rim: null, rimA: 0, pal: PALETTE(), floor: 'none', ...o }; if (!a.pal && !a.top) a.pal = PALETTE(); actors.push(a); return a;          // without colours one prop would keep everything else from being drawn
+    const a = { x: 300, y: 300, h: 0, s: 20, rot: 0, lean: 0, prec: 0, vx: 0, vy: 0, vh: 0, g: 0, vr: 0, vl: 0, age: 0, dur: 1, in: .08, out: .2, alpha: 1, holo: 0, glow: 1, layer: 'over', blend: '', rim: null, rimA: 0, pal: PALETTE(), floor: 'none', m: matter, ...o }; if (!a.pal && !a.top) a.pal = PALETTE(); actors.push(a); return a;          // without colours one prop would keep everything else from being drawn
   }
   function stepActor(a, dt) {
-    a.age += dt; if (a.step) a.step(a, dt); if (a.g) a.vh -= a.g * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.h += a.vh * dt; a.rot += a.vr * dt; a.lean += a.vl * dt;
+    a.age += dt; if (a.step) { matter = a.m; a.step(a, dt); matter = ''; } if (a.g) a.vh -= a.g * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.h += a.vh * dt; a.rot += a.vr * dt; a.lean += a.vl * dt;
     if (a.h < 0 && a.floor !== 'none') { if (a.floor === 'bounce') { a.h = 0; a.vh = abs(a.vh) * .36; a.vx *= .55; a.vy *= .55; a.vr *= .5; a.vl *= .5; if (a.vh < 26) { a.vh = 0; a.g = 0; a.vx = a.vy = a.vr = a.vl = 0; } } else if (a.floor === 'stick') { a.h = 0; a.vx = a.vy = a.vh = a.g = a.vr = a.vl = 0; if (a.onStick) { a.onStick(a); a.onStick = null; } } }
     return a.age < a.dur;
   }
@@ -84,16 +87,16 @@
   function drawProps(layer) { for (const [a, j, r, al] of shot) { if (a.layer !== layer) continue; const y = a.y - a.h * UP; if (a.shadow && a.h > 1) { ctx.globalAlpha = .3 * al; ctx.fillStyle = '#02050c'; ctx.beginPath(); ctx.ellipse(a.x + a.h * .16, a.y + a.h * .12, a.s * .5, a.s * .3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } if (a.blend) ctx.globalCompositeOperation = a.blend; if (a.fade === 'light') ctx.globalAlpha = al; ctx.drawImage(A3.canvas, j.tx, j.ty, j.size, j.size, a.x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } }
 
   /* ---------- scenes: a skill's choreography, stepped once per frame ---------- */
-  const scenes = []; function scene(o) { const s = { t: 0, dur: 1, ...o }; scenes.push(s); s.start?.(s); if (scenes.length > 32) scenes.shift(); return s; }
-  const later = []; const after = (sec, fn) => later.push([clock + sec, fn]);
+  const scenes = []; function scene(o) { const s = { t: 0, dur: 1, m: matter, ...o }; scenes.push(s); s.start?.(s); if (scenes.length > 32) scenes.shift(); return s; }
+  const later = []; const after = (sec, fn) => later.push([clock + sec, fn, matter]);
 
   let clock = 0, last = 0, lastBattle = 0;
   function clear() { sparks.length = puffs.length = floats.length = fronts.length = ribbons.length = marks.length = actors.length = scenes.length = later.length = 0; shot = []; }
   function step() {
     const now = (window.ArenaTime ? window.ArenaTime.now() : performance.now()) / 1000, dt = clamp(now - (last || now), 0, .1); last = now;
     if (typeof time === 'number') { if (time + .02 < lastBattle) clear(); lastBattle = time; } if (!tops.length) { if (actors.length || scenes.length) clear(); return 0; }
-    clock += dt; for (let i = later.length - 1; i >= 0; i--) if (later[i][0] <= clock) { const f = later[i][1]; later.splice(i, 1); try { f(); } catch (e) { console.error(e); } }
-    for (let i = scenes.length - 1; i >= 0; i--) { const s = scenes[i]; s.t += dt; let live = s.t < s.dur; try { if (live) s.step?.(s, dt); else s.end?.(s); } catch (e) { console.error(e); live = false; } if (!live) scenes.splice(i, 1); }
+    clock += dt; for (let i = later.length - 1; i >= 0; i--) if (later[i][0] <= clock) { const [, f, m] = later[i]; later.splice(i, 1); matter = m; try { f(); } catch (e) { console.error(e); } } matter = '';
+    for (let i = scenes.length - 1; i >= 0; i--) { const s = scenes[i]; s.t += dt; matter = s.m; let live = s.t < s.dur; try { if (live) s.step?.(s, dt); else s.end?.(s); } catch (e) { console.error(e); live = false; } if (!live) scenes.splice(i, 1); } matter = '';
     for (let i = actors.length - 1; i >= 0; i--) if (!stepActor(actors[i], dt)) actors.splice(i, 1);
     for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.life -= dt; if (s.life <= 0) { sparks.splice(i, 1); continue; } s.vh -= 620 * dt; const k = exp(-s.drag * dt); s.vx *= k; s.vy *= k; s.x += s.vx * dt; s.y += s.vy * dt; s.h += s.vh * dt; if (s.h < 0) { s.h = 0; s.vh = abs(s.vh) * .45; s.vx *= .62; s.vy *= .62; s.life -= .05; } }
     for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.life -= dt; if (p.life <= 0) { puffs.splice(i, 1); continue; } const k = exp(-3.2 * dt); p.vx *= k; p.vy *= k; p.x += p.vx * dt; p.y += p.vy * dt; p.h += 9 * dt; }
@@ -103,7 +106,14 @@
   }
 
   /* ---------- drawing ---------- */
-  function drawFronts(floor) { for (const f of fronts) { if (f.floor !== floor) continue; const p = 1 - f.life / f.max, r = lerp(f.r0, f.r1, easeOut(p)), w = max(1.5, r * f.w * (1 - p * .6)), a = f.a * (1 - p) * (1 - p), g = ctx.createRadialGradient(f.x, f.y, max(0, r - w), f.x, f.y, r + w * .35); g.addColorStop(0, rgba(f.css, 0)); g.addColorStop(.68, rgba(f.css, a * .55)); g.addColorStop(.86, rgba('#ffffff', a)); g.addColorStop(1, rgba(f.css, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r + w * .35, 0, TAU); ctx.arc(f.x, f.y, max(0, r - w), 0, TAU, true); ctx.fill(); } }
+  function drawFronts(floor) { // a soft swell with a thin crest; the crest looks like what the ring is made of
+    for (const f of fronts) {
+      if (f.floor !== floor) continue; const p = 1 - f.life / f.max, r = lerp(f.r0, f.r1, easeOut(p)), w = max(1.5, r * f.w * (1 - p * .6)), a = f.a * (1 - p) * (1 - p); if (a < .008 || r < .5) continue; const rim = RIM[f.m], o = rim ? .55 : 1;
+      const g = ctx.createRadialGradient(f.x, f.y, max(0, r - w * 1.25), f.x, f.y, r + w * .16); g.addColorStop(0, rgba(f.css, 0)); g.addColorStop(.55, rgba(f.css, a * .16 * o)); g.addColorStop(.88, rgba(f.css, a * .70 * o)); g.addColorStop(1, rgba(f.css, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r + w * .16, 0, TAU); ctx.arc(f.x, f.y, max(0, r - w * 1.25), 0, TAU, true); ctx.fill();
+      if (rim) { ctx.save(); ctx.translate(f.x, f.y); try { rim(r, p, a, w, f.css, f.seed); } catch (e) { delete RIM[f.m]; console.error(e); } ctx.restore(); }
+      else { ctx.strokeStyle = rgba('#ffffff', a * .95); ctx.lineWidth = clamp(r * .045, .9, 3) * (1 - p * .55); ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.stroke(); }
+    }
+  }
   function strip(pts, k, n0, n1) { // one smooth outline around the ribbon
     const L = [], R = []; for (let i = n0; i <= n1; i++) { const p = pts[i], a = pts[max(n0, i - 1)], b = pts[min(n1, i + 1)], dx = b[0] - a[0], dy = (b[1] - b[2] * UP) - (a[1] - a[2] * UP), d = hypot(dx, dy) || 1, w = p[3] * k * min(1, (i - n0 + .35) / 2.4, (n1 - i + .35) / 2.4), x = p[0], y = p[1] - p[2] * UP; L.push([x - dy / d * w, y + dx / d * w]); R.push([x + dy / d * w, y - dx / d * w]); }
     ctx.beginPath(); L.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]); ctx.closePath(); ctx.fill();
@@ -135,5 +145,5 @@
     ctx.lineCap = 'round'; const fine = 1 / Math.sqrt(window.ArenaCamera?.z || 1); for (const s of sparks) { const q = s.life / s.max, y = s.y - s.h * UP, l = .034, dx = s.vx * l, dy = (s.vy - s.vh * UP) * l, w = s.w * fine * (.35 + q * .6), a = min(1, q * 1.8); ctx.strokeStyle = rgba(s.css, a * .55); ctx.lineWidth = w * 1.25; ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x - dx, y - dy); ctx.stroke(); ctx.strokeStyle = q > .5 ? `rgba(255,252,240,${a})` : rgba(s.css, a); ctx.lineWidth = w * .8; ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x - dx * .42, y - dy * .42); ctx.stroke(); }
     ctx.globalCompositeOperation = 'source-over'; ctx.restore();
   }
-  window.ArenaKit = { TAU, INC, UP, rnd, rgba, clamp, lerp, easeOut, easeIn, smooth, back, glow, spark, shower, puff, dustRing, flutter, front, ribbon, slash, bolt, mark, define, model, actor, scene, after, clear, floorPass, overPass, drawProps, PALETTE, reduced, coarse, get clock() { return clock; }, lists: { sparks, puffs, floats, fronts, ribbons, marks, actors, scenes } };
+  window.ArenaKit = { RIM, within, get matter() { return matter; }, TAU, INC, UP, rnd, rgba, clamp, lerp, easeOut, easeIn, smooth, back, glow, spark, shower, puff, dustRing, flutter, front, ribbon, slash, bolt, mark, define, model, actor, scene, after, clear, floorPass, overPass, drawProps, PALETTE, reduced, coarse, get clock() { return clock; }, lists: { sparks, puffs, floats, fronts, ribbons, marks, actors, scenes } };
 })();

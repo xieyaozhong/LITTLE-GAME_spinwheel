@@ -271,6 +271,6 @@
   }
   // a charge begins (interaction-v2.js), or the rail takes hold of it (contact-v3.js)
   function charge(t, how) { if (!t || t.c?.juggernautEngine || !alive(t)) return; const m = M(t), s = sigOf(t); if (m.run && m.run.t < m.run.dur) return; if (how !== 'rail') { const v = hypot(t.vx, t.vy) || 1, a = atan2(-t.vy, -t.vx), x = t.x + cos(a) * t.r * .7, y = t.y + sin(a) * t.r * .7; if (seenIn(t)) { shower(x, y, 2, a, 1.1, N(9), 90, 260, ['#fff3cf', t.c.primary || '#ffc66a'], .4, 1.4, .5); smoke(3, x, y, a, 1, 50, 130, ['#a9b6c9'], 6, 10, .22); s.go?.(t, x, y, a); } } m.run = trail(t, s, how); }
-  window.ArenaAttackFx = { SIG, hit, charge, sigOf };
+  window.ArenaAttackFx = { SIG, hit, charge, sigOf, kit: { band, cut, crack, cone, gouge, shards, smoke, drops, throwAll, lift } };
   document.documentElement.dataset.attackFx = 'v15';
 })();

@@ -87,7 +87,7 @@
     const n = kind === 'tooth' ? 4 : 1, shut = .10;
     for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
       const along = kind === 'tooth' ? (i - (n - 1) / 2) * s * .42 : -s * .05, tall = s * (kind === 'tooth' ? .62 - abs(i - 1.5) * .06 : 1.15);
-      actor({ prop: kind, pal, s: tall, dur, in: .04, out: .16, layer: 'over', rim: kind === 'fang' ? '#7cecff' : null, rimA: kind === 'fang' ? .5 : 0, step(a) {
+      actor({ prop: kind, pal, s: tall, dur, in: .04, out: .16, layer: 'over', rim: kind === 'fang' ? pal[5] : null, rimA: kind === 'fang' ? .22 : 0, step(a) {
         const cx = target && alive(target) ? target.x : x, cy = target && alive(target) ? target.y : y, p = a.age < shut ? easeIn(a.age / shut) : 1, open = lerp(1.25, kind === 'tooth' ? .36 : .30, p) + (a.age > shut ? .05 * sin(min(1, (a.age - shut) / .12) * PI) : 0), nx = -sin(ang) * side, ny = cos(ang) * side;
         a.x = cx + cos(ang) * along + nx * s * open; a.y = cy + sin(ang) * along + ny * s * open; a.h = 12;
         if (kind === 'tooth') { a.lean = PI / 2; a.prec = atan2(-ny, -nx); } else { a.rot = atan2(-ny, -nx) + side * lerp(.9, .15, p); a.lean = .25; a.prec = a.rot; }
