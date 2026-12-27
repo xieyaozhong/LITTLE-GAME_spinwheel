@@ -7,7 +7,7 @@
      rake    claws, one after the other, each with a leading edge
      rim     what the crest of a pressure ring looks like
      stain   what the bowl keeps of a heavy hit
-   26 materials for 56 moves. A move that was copied is made of the same stuff, in the copier's violet.
+   31 materials for 68 moves. A move that was copied is made of the same stuff, in the copier's violet.
    Visual only: it reads the battle and never writes to it, so online battles stay in step. */
 (() => {
   const X = window.ArenaKit, FX = window.ArenaMovesFx, K = FX?.kit, AK = window.ArenaAttackFx?.kit; if (!X || !K || !AK) return;
@@ -18,7 +18,7 @@
   /* ======================================== what each move is made of ======================================== */
   const OF = {
     fin: 'water', hunt: 'water', surge: 'water', fluke: 'water', anchor: 'water', halo: 'gold', stars: 'gold', gust: 'wind', lap: 'wind', twister: 'wind', veer: 'wind', claws: 'dragon', rise: 'dragon', leash: 'thunder', storm: 'thunder',
-    stalk: 'ice', frost: 'ice', embers: 'meteor', fall: 'meteor', plumes: 'fire', rebirth: 'fire', stomp: 'earth', maul: 'earth', tramp: 'earth', pillars: 'earth', titan: 'earth', steles: 'rune', shield: 'steel', lance: 'steel', chain: 'thorn', whip: 'wood',
+    stalk: 'ice', frost: 'ice', embers: 'meteor', fall: 'meteor', plumes: 'fire', rebirth: 'fire', stomp: 'earth', maul: 'earth', tramp: 'earth', pillars: 'earth', titan: 'earth', steles: 'rune', palm: 'rune', shield: 'steel', lance: 'steel', chain: 'thorn', whip: 'wood',
     orbit: 'star', pincer: 'star', mirage: 'mist', bubble: 'song', axe: 'rage', prism: 'prism', push: 'ink', seven: 'blade', rewind: 'time', flip: 'magnet', rail: 'magnet', spit: 'silk', web: 'silk', roll: 'shell', pinball: 'shell', coil: 'shell', bore: 'drill', burrow: 'drill',
     sting: 'venom', pincers: 'venom', whorl: 'petal', bloom: 'petal', paradiddle: 'drum', thunder: 'drum', broadside: 'powder', slip: 'night', abyss: 'night', dice: 'luck', jackpot: 'luck',
     thrust: 'steel', brace: 'steel', breathe: 'steel', triple: 'steel', pulse: 'steel', rekindle: 'steel', drop: 'steel', drive: 'steel',
