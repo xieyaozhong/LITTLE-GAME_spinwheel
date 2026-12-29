@@ -165,7 +165,8 @@
     eddy(F, a, b, z) { const m = tone('lock', { rough: .20 }), r = (a + b) / 2, q = min(.030, (b - a) * .5); F.ring(8, () => { F.move(r, 0, 0, () => { for (const [w, h] of [[q, .012], [q * .72, .022], [q * .44, .030]]) F.torus(w, .0055, z + h, m, 14, 6); }); post(F, r, 0, q * .26, z - .01, z + .036, bright); }); }
   };
   // tops without the common middle: where their own one offers a seat [from, to, height]
-  const SEAT = { worldpressColossus: [.590, .700, .632], omniObserver: [.455, .508, .585], taijiMysticWheel: [.676, .736, .532], chronoClock: [.732, .790, .588], spider: [.396, .456, .486], drill: [.326, .386, .728], lotus: [.246, .302, .676], drum: [.378, .430, .730], gate: [.446, .500, .622], roulette: [.326, .386, .602] };
+  const SEAT = { worldpressColossus: [.590, .700, .632], omniObserver: [.455, .508, .585], taijiMysticWheel: [.676, .736, .532], chronoClock: [.732, .790, .588], spider: [.396, .456, .486], drill: [.326, .386, .728], lotus: [.246, .302, .676], drum: [.378, .430, .730], gate: [.446, .500, .622], roulette: [.326, .386, .602],
+    pudding: [.738, .788, .436], puffer: [.735, .790, .500], octopus: [.600, .655, .598], rabbit: [.540, .598, .558], lion: [.530, .585, .642], rocket: [.452, .508, .662], ninja: [.384, .432, .558], saucer: [.555, .615, .650], boxer: [.420, .478, .512] };
   function seat(F, key) { const S = SEAT[key], k = F.kit || {}; if (!S || !k.lock && !k.tip) return; F.begin('body'); if (k.lock) crown[k.lock](F, ...S); if (k.tip) round(F, S[0] - .012, S[2] + .004, .0125, tone('tip', { rough: .16 }), 56, 8); }
 
   /* ======================================== what moves ========================================

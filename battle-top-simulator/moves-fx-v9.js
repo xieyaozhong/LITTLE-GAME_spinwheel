@@ -298,7 +298,7 @@
   function gather2(p, t, css, sec) { scene({ dur: sec + .4, step(s) { if (!alive(p) || t.mvPh !== 1) s.t = 9; }, floor(s) { const q = clamp(s.t / sec, 0, 1); glow(p.x, p.y, p.r * 2.6, css, .2 + .4 * q); ctx.strokeStyle = rgba(css, .4 + .5 * q); ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU - s.t * 5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (3.4 - 2.1 * q), a, a + 1.3); ctx.stroke(); } } }); }
 
   /* tables that later files add to: pictures of other shots, of their landing, of what a trait does, of what a top always wears */
-  const SHOT = {}, LAND = {}, GONE = {}, TRAIT = {}, UNDER = {}, ABOVE = {}, WORN = {};
+  const SHOT = {}, LAND = {}, GONE = {}, TRAIT = {}, UNDER = {}, ABOVE = {}, WORN = {}, WALL = {};
 
   /* ======================================== what is there: drawn from the physics every frame ======================================== */
   const props = new WeakMap(), age = new WeakMap(), born = o => { let b = age.get(o); if (b === undefined) age.set(o, b = now()); return now() - b; };
@@ -307,6 +307,7 @@
     for (const w of t.mvWalls) ensure(w, w => {
       if (w.k === 'sword') { const pal = palOf(t, { a: '#bdf3ff' }); actor({ prop: 'sword', pal, s: t.r * 3, inc: .85, in: .03, out: .10, rim: '#9fe8ff', rimA: .8, rot: rnd(TAU), layer: 'over', step(a) { hold(a, !w.dead && alive(t) && t.mvWalls.includes(w)); const p = clamp(w.age / w.arm, 0, 1); a.lean = PI - .06; a.prec = 0; plant(a, w.x, w.y, a.s * .36 + (1 - easeIn(p)) * 210); a.flash = .6 * clamp(1 - (w.age - w.arm) / .2, 0, 1); if (p >= 1 && !a.hit) { a.hit = 1; front(w.x, w.y, 4, 34, '#bdf3ff', .3, .2, .9); shower(w.x, w.y, 2, 0, TAU, 6, 40, 150, ['#ffffff', '#9fe8ff'], .4, 1.3); quake(2.5); } } }); }
       else if (w.k === 'stele') { const a0 = PI / 4 + w.n * TAU / 4, pal = PALETTE({ ...PALE.stone, a: tint(t, '#ffcf7a') }); actor({ prop: 'stele', pal, s: 40, inc: .95, in: .01, out: .03, rot: a0 + PI / 2, layer: 'over', step(a) { hold(a, !w.dead && t.mvWalls.includes(w)); const p = back(clamp(w.age / w.arm, 0, 1)); stand(a, w.x, w.y, .62, 58 * (1 - p)); a.flash = .25 * clamp(1 - w.age / .5, 0, 1); if (!a.up) { a.up = 1; dustRing(w.x, w.y, 12, 100, N(8), '#b9ab98', .34, .8); quake(5); } } }); }
+      else if (WALL[w.k]) WALL[w.k](w, t);
       else { const pal = PALETTE({ primary: tint(t, '#b39a6c'), accent: tint(t, '#ffb545'), secondary: t.c.secondary }); actor({ prop: 'pillar', pal, s: 31, inc: .85, in: .01, out: .06, rot: rnd(TAU), layer: 'over', step(a) { hold(a, !w.dead && t.mvWalls.includes(w)); const p = back(clamp(w.age / w.arm, 0, 1)), q = w.age > w.life - .3 ? (w.age - w.life + .3) / .3 : 0, sh = w.shook ? sin(a.age * 60) * 2 * clamp(1 - (now() - w.shook) / .18, 0, 1) : 0; stand(a, w.x + sh, w.y, .72, 48 * (1 - p) + q * 50); if (!a.up) { a.up = 1; dustRing(w.x, w.y, 9, 90, N(6), '#b9ab98', .34, .7); rocks(w.x, w.y, 2, .55, pal, 80, 150); quake(3); } } }); }
     });
     for (const s of t.mvShots) ensure(s, s => {
@@ -399,7 +400,7 @@
   }
   const perform = (e, call, throttle) => X.within(FINE()?.mind(e), () => { event(e, call, throttle); FINE()?.after(e); });
   window.ArenaMovesFx = { event: perform, simple, P, cssOf: id => P[id]?.css };
-  window.ArenaMovesFx.kit = { SHOT, LAND, GONE, TRAIT, PLAIN, UNDER, ABOVE, WORN, FLOOR, OVER, get NEED() { return NEED; }, PALE, WATER, FIRE, N, solid, ensure, hold, dead, busy, stand, plant, tint, teamOf, alive, now, dirOf, fast, liftOf, palOf, foeOf, slow, look, quake, jaws, splash, ghost, cracks,
+  window.ArenaMovesFx.kit = { SHOT, LAND, GONE, TRAIT, PLAIN, WALL, UNDER, ABOVE, WORN, FLOOR, OVER, get NEED() { return NEED; }, PALE, WATER, FIRE, N, solid, ensure, hold, dead, busy, stand, plant, tint, teamOf, alive, now, dirOf, fast, liftOf, palOf, foeOf, slow, look, quake, jaws, splash, ghost, cracks,
     gather, streak, nose, rake, flash, rocks, crater, blur, gale, pierce, boom, wings, chainOf, target, lineUp, raise, starburst, link, rings, crown, bubbles };
 
   /* build the props a top's moves will need while the page is idle, before the battle */

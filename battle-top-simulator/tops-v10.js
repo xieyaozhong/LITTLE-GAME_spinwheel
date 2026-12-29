@@ -1,4 +1,4 @@
-/* Tops V10 — ten new tops, each with a trait nobody else has, a 戰技 and an 絕招.
+/* Tops V10 — ten tops, each with a trait nobody else has, a 戰技 and an 絕招.
      雙極磁輪  a magnetic field that changes sides: it pulls, then it pushes
      織命蛛后  threads between itself and the rival; whoever runs into one sticks
      彈甲犰狳  walls make it faster, and every bounce is saved up for the next blow
@@ -33,7 +33,7 @@
     moonGate: { name: '雙月界門', en: 'Moongate', combo: '2-70 Taper', rank: '穿牆回返・無盡墜落', type: 'balance', a: 80, d: 82, s: 88, w: 84, b: 87, spin: 'L', shape: 'gate', primary: '#3a3f9e', secondary: '#dfe8ff', accent: '#ffd06a', metal: '#cdd8f2' },
     fortuneWheel: { name: '命運輪盤', en: 'Fortune Wheel', combo: '12-60 Ball', rank: '輪盤定勝負・金幣雨', type: 'balance', a: 80, d: 84, s: 90, w: 86, b: 91, spin: 'R', shape: 'roulette', primary: '#e9b52c', secondary: '#c4223c', accent: '#fff4d2', metal: '#f0dfae' }
   };
-  for (const [key, { en, ...c }] of Object.entries(ROSTER)) metaPresets[key] = { label: `[新] ${c.name}｜${en}`, tier: 'NEW', englishName: en, ...c };
+  for (const [key, { en, ...c }] of Object.entries(ROSTER)) metaPresets[key] = { label: `${c.name}｜${en}`, tier: 'DELUXE', englishName: en, ...c };
 
   /* the outline of their blades: what is seen is what hits (see top-shapes.js) */
   Object.assign(Shapes.defs, {
@@ -330,7 +330,7 @@
     }
   };
 
-  const T = window.ArenaBalance?.TUNE.trim; if (T) Object.assign(T, { magnet: .950, spider: 1.021, armadillo: 1.107, drill: 1.103, scorpion: 1.102, lotus: 1.068, drum: .970, corsair: .957, gate: .975, roulette: .955 });   // see battle-balance.js
+  const T = window.ArenaBalance?.TUNE.trim; if (T) Object.assign(T, { magnet: 0.929, spider: 1.004, armadillo: 1.093, drill: 1.098, scorpion: 1.117, lotus: 1.082, drum: 0.971, corsair: 0.934, gate: 0.959, roulette: 0.946 });   // see battle-balance.js
   window.ArenaTops10 = { ROSTER, FATE, keys: Object.keys(ROSTER) };
   if (typeof renderPanel === 'function') for (const id of ['p1', 'p2']) renderPanel(id);                    // the lists on the page were written before these tops were there
   document.documentElement.dataset.arenaTops = 'v10';
